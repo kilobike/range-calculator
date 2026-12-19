@@ -1,0 +1,1456 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Kilobike route map</title>
+    <meta
+      name="description"
+      content="Turn a GPX track into a route map in the kilobike style and save it as PNG or SVG."
+    />
+    <meta name="theme-color" content="#202020" />
+    <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+    <link
+      rel="icon"
+      href="icons/favicon-32.png"
+      sizes="32x32"
+      type="image/png"
+    />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="manifest-map.webmanifest" />
+    <style>
+      @font-face {
+        font-family: Kufam;
+        src: url(fonts/Kufam.ttf) format("truetype");
+        font-weight: 400 900;
+      }
+      @font-face {
+        font-family: "DM Sans";
+        src: url(fonts/DMSans.ttf) format("truetype");
+        font-weight: 100 1000;
+      }
+    </style>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --y: #ffd015;
+        --c: #1fa8c9;
+        --bg: light-dark(#ffffff, #121212);
+        --ink: light-dark(#202020, #f7f7f5);
+        --muted: light-dark(#4f4f4c, #bdbdb8);
+        --line: light-dark(#dcdcd8, #3a3a38);
+        --soft: light-dark(#f7f7f5, #1a1a1a);
+        --card: light-dark(#ffffff, #2b2b2a);
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 "DM Sans",
+          system-ui,
+          sans-serif;
+        overflow-x: clip;
+      }
+      h1 {
+        font:
+          700 clamp(26px, 3.4vw, 36px)/1.05 Kufam,
+          "DM Sans",
+          sans-serif;
+        margin: 0 0 6px;
+      }
+      header {
+        background: #202020;
+        color: #f7f7f5;
+        padding: 18px max(4vw, 16px, env(safe-area-inset-left));
+      }
+      main {
+        padding-bottom: max(40px, env(safe-area-inset-bottom)) !important;
+      }
+      body {
+        -webkit-text-size-adjust: 100%;
+      }
+      header p {
+        margin: 0;
+        color: #dcdcd8;
+        max-width: 70ch;
+      }
+      header a {
+        color: inherit;
+        text-decoration-color: #ffd015;
+        text-decoration-thickness: 3px;
+        text-underline-offset: 3px;
+      }
+      header .back {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        margin: -10px 0 4px;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+        gap: 24px;
+        padding: 24px max(4vw, 16px) 40px;
+        max-width: 1500px;
+        margin: 0 auto;
+        align-items: start;
+      }
+      @media (max-width: 860px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      #stage {
+        position: sticky;
+        top: 16px;
+      }
+      @media (max-width: 860px) {
+        #stage {
+          position: static;
+        }
+      }
+      #preview {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        line-height: 0;
+      }
+      #preview svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      #drop {
+        margin-top: 10px;
+        border: 2px dashed var(--line);
+        border-radius: 14px;
+        padding: 14px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      #drop.on {
+        border-color: var(--c);
+        color: var(--ink);
+      }
+      .panel {
+        display: grid;
+        gap: 18px;
+      }
+      fieldset {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px 14px 16px;
+        margin: 0;
+        background: var(--card);
+        display: grid;
+        gap: 10px;
+      }
+      legend {
+        font-weight: 700;
+        padding: 0 6px;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      input,
+      select {
+        font:
+          16px "DM Sans",
+          sans-serif;
+        color: var(--ink);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        min-height: 44px;
+        padding: 0 12px;
+        width: 100%;
+      }
+      input:focus-visible,
+      select:focus-visible,
+      button:focus-visible {
+        outline: 3px solid var(--c);
+        outline-offset: 1px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 10px;
+      }
+      .seg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .seg button {
+        flex: 1 1 auto;
+      }
+      button {
+        font:
+          700 15px "DM Sans",
+          sans-serif;
+        cursor: pointer;
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 2px solid var(--ink);
+        background: transparent;
+        color: var(--ink);
+      }
+      button[aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      button.p {
+        background: #202020;
+        color: #ffd015;
+        border-color: #202020;
+      }
+      :root:not([data-theme="light"]) button.p {
+        background: #ffd015;
+        color: #202020;
+        border-color: #ffd015;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme="dark"]) button.p {
+          background: #202020;
+          color: #ffd015;
+          border-color: #202020;
+        }
+      }
+      .stop {
+        display: grid;
+        grid-template-columns: minmax(0, 1.6fr) 84px 112px 44px;
+        gap: 6px;
+        align-items: end;
+      }
+      .stop button {
+        padding: 0;
+        font-size: 20px;
+        line-height: 1;
+      }
+      .note {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0;
+      }
+      #msg {
+        min-height: 20px;
+        font-size: 14px;
+        margin: 0;
+      }
+      #fallback img {
+        width: 100%;
+        border-radius: 8px;
+        margin-top: 8px;
+      }
+      .chk {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+        color: var(--ink);
+      }
+      .chk input {
+        width: 22px;
+        min-height: 22px;
+        height: 22px;
+        accent-color: #1fa8c9;
+      }
+      .tracks {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 6px;
+      }
+      .trk {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 44px 44px 44px;
+        gap: 6px;
+        align-items: center;
+      }
+      .trk b {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .trk button {
+        padding: 0;
+        font-size: 18px;
+        line-height: 1;
+      }
+      .trk button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .calcplan {
+        display: grid;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 10px;
+        background: var(--soft);
+      }
+      .calcplan p {
+        margin: 0;
+        font-size: 14px;
+      }
+      .calcplan a {
+        color: var(--ink);
+        text-decoration-color: #ffd015;
+        text-decoration-thickness: 3px;
+        text-underline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="back" href="index.html">← All tools</a>
+      <h1>Kilobike route map</h1>
+      <p>
+        Load a GPX track, name the stops, save the map for a blog post or social
+        media. Everything runs in your browser; your tracks are not uploaded.
+      </p>
+    </header>
+    <main>
+      <section id="stage">
+        <div id="preview" aria-label="Map preview"></div>
+        <div id="drop">
+          Drop one or more .gpx files here, or
+          <label
+            style="
+              display: inline;
+              color: var(--ink);
+              text-decoration: underline;
+              text-decoration-color: #ffd015;
+              text-decoration-thickness: 3px;
+              cursor: pointer;
+            "
+            >choose files<input
+              type="file"
+              id="file"
+              multiple
+              accept=".gpx,application/gpx+xml"
+              style="
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+              " /></label
+          >. Several files are joined into one trip.
+          <span id="srcNote"
+            >Showing a sample route, roughly Berlin to Dresden.</span
+          >
+        </div>
+      </section>
+      <div class="panel">
+        <fieldset>
+          <legend>Text</legend>
+          <label>Title<input id="title" /></label>
+          <label>Line under the title<input id="sub" /></label>
+          <div class="row">
+            <label>Start<input id="start" /></label
+            ><label>Finish<input id="finish" /></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Tracks</legend>
+          <ol id="tracks" class="tracks"></ol>
+          <button id="addTrack" type="button">Add GPX files to this trip</button>
+          <input
+            type="file"
+            id="file2"
+            multiple
+            accept=".gpx,application/gpx+xml"
+            hidden
+          />
+          <p class="note">
+            The files are joined in this order into one trip. If every file has
+            timestamps, they are sorted by time when loaded. The distance is the
+            sum of all tracks; a gap between two files is drawn dashed and not
+            counted.
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Stops</legend>
+          <div id="stops"></div>
+          <button id="addStop" type="button">Add a stop</button>
+          <div id="calcPlan" class="calcplan" aria-live="polite"></div>
+          <p class="note">
+            Position is kilometres from the start. Waypoints in a GPX file are
+            added as stops.
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Look</legend>
+          <div class="seg" id="fmt" role="group" aria-label="Format">
+            <button type="button" data-v="blog">Blog 16:9</button
+            ><button type="button" data-v="square">Square 1:1</button
+            ><button type="button" data-v="portrait">Portrait 4:5</button>
+          </div>
+          <div class="seg" id="theme" role="group" aria-label="Look">
+            <button type="button" data-v="dark">Asphalt</button
+            ><button type="button" data-v="light">White</button>
+          </div>
+          <label class="chk"
+            ><input type="checkbox" id="ticks" />Kilometre ticks</label
+          >
+          <label class="chk"
+            ><input type="checkbox" id="base" />Background map</label
+          >
+          <label class="chk"><input type="checkbox" id="grid" />Dot grid</label>
+          <p class="note">
+            Background map: roads, rivers, lakes, towns and borders from Natural
+            Earth (public domain), covering Germany and its border areas. Main
+            roads only, so it suits day tours better than city rides.
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Save</legend>
+          <div class="seg">
+            <button class="p" type="button" id="png">Save PNG</button
+            ><button type="button" id="svg">Save SVG</button
+            ><button type="button" id="undo">Undo</button>
+          </div>
+          <p id="msg" role="status"></p>
+          <div id="fallback"></div>
+          <p class="note">
+            The SVG uses the fonts Kufam and DM Sans by name; install them where
+            you open it.
+          </p>
+        </fieldset>
+      </div>
+    </main>
+    <script>
+      {
+        const LOGO =
+          ' \u003csvg x="256.0830841064453" y="194.61000061035156" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMinYMin" width="100.99999999999999" height="100.99999999999999" fill="var(--sun,#FFD015)" fill-opacity="1" style="overflow: visible;">\u003crect rx="50%" ry="50%" x="0" y="0" height="101" width="101" stroke-width="0" stroke="#000" style="">\u003c/rect>\u003c/svg> \u003csvg xmlns="http://www.w3.org/2000/svg" id="Layer_1" dataName="Layer 1" viewBox="34.89000701904297 86.6375732421875 124.06742095947266 46.3939208984375" height="99.4237013424144" width="265" y="226.11000061035156" x="155.0000841064453" preserveAspectRatio="xMinYMin" style="overflow: visible;">\u003cpath class="cls-1" d="M158.74,117.28a12.73,12.73,0,0,0-.88-3.16,11.72,11.72,0,0,0-2.08-3.3,9.41,9.41,0,0,0-.95-.94,4.8,4.8,0,0,0-.67-.55,9.7,9.7,0,0,0-.82-.59c-.32-.18-.64-.39-1-.57s-.76-.36-1.2-.53a12.87,12.87,0,0,0-8.3-.2,9.65,9.65,0,0,0-1,.38c-.27-.39-.56-.79-.89-1.19l-1.35-1.56-1.15-1.16c-.44-.45-1-.91-1.61-1.45a42,42,0,0,0-7.57-5.15,56.07,56.07,0,0,0-9.81-4.09c-3.25-1-6.26-1.78-8.46-2.28-1.09-.26-2-.48-2.59-.59l-1-.19-3-.62L101.07,89c-1.26-.22-2.65-.44-4.13-.61s-3-.42-4.62-.57l-4.79-.45c-3.19-.23-6.27-.46-8.84-.54l-5.18-.18c-1.35,0-2.35,0-3,0-5.53-.08-8.67.25-13.27.31,4.61.18,7.73.46,13.22.85.68,0,1.67.1,3,.21l5.13.45c1.28.09,2.68.26,4.15.43s3,.33,4.59.54l4.72.67c1.56.22,3.08.52,4.53.76.91.15,1.77.31,2.6.47a26.43,26.43,0,0,1,2.34,1.37,13.16,13.16,0,0,1,1.15.83,9.13,9.13,0,0,1,.84.72,11.08,11.08,0,0,1,1,1,6.22,6.22,0,0,1,.48.61c.16.24.37.48.52.73l.5.91a7.62,7.62,0,0,1,.33.83,3,3,0,0,1,.22.76l.15.72a8.7,8.7,0,0,1,.07,1,3.85,3.85,0,0,1,0,.9,13.63,13.63,0,0,1-.17,1.5,9.57,9.57,0,0,1-.25,1.12c-.08.32-.16.58-.23.79a14.41,14.41,0,0,1-2.1,4.21,9.57,9.57,0,0,1-1.05,1.17q-.55.11-1.11.24c-1.7.35-3.37.8-5,1.1l-8.43,1.59h0a13.31,13.31,0,0,0,.2-1.37,12.09,12.09,0,0,0-.07-3.23,11.44,11.44,0,0,0-3.66-6.64c-.19-.17-.41-.39-.68-.61l-1-.76a15.65,15.65,0,0,0-1.43-.92,17.29,17.29,0,0,0-2-1,12.75,12.75,0,0,0-1.53-.62,15.2,15.2,0,0,0-1.87-.6,34.81,34.81,0,0,0-4.07-.88c-1.32-.18-2.52-.34-3.39-.43l-1.41-.13-1.2-.11c-.74-.06-1.77-.1-2.93-.16s-2.43,0-3.67-.06-2.43.07-3.43.09c-2.13.05-3.84.25-5.2.33s-2.34.23-3,.3c-5.51.59-8.57,1.42-13.13,2.1,4.59-.42,7.75-.4,13.24-.52.67,0,1.66-.06,3,0s3,0,5.13.07c1,0,2.15,0,3.36.15s2.44.14,3.55.27,2.11.22,2.82.32l1.13.17,1.34.22c.82.15,1.93.42,3.14.71s2.49.7,3.65,1.13c.59.18,1.14.4,1.64.6s1,.35,1.34.53c.67.31,1.27.54,1.74.81s.93.45,1.26.67l.88.54c.24.16.43.31.6.43A13.89,13.89,0,0,1,87,109.32a9.43,9.43,0,0,1,1,2.75,10.37,10.37,0,0,1,.15,1.39l-3.25.44-3,.4-1.55.21c-.11-.39-.21-.77-.35-1.15a12.81,12.81,0,0,0-1.48-2.93,11.41,11.41,0,0,0-2.68-2.83,7.83,7.83,0,0,0-1.11-.75,5.39,5.39,0,0,0-.76-.41A8.76,8.76,0,0,0,73,106c-.35-.12-.71-.26-1.1-.37s-.82-.21-1.28-.29a12.82,12.82,0,0,0-3.09-.12,12.68,12.68,0,0,0-5.09,1.53,12.82,12.82,0,0,0-4.28,3.81,13.57,13.57,0,0,0-2,4.18c-.12.57-.23,1-.28,1.36l-.06.51v.06l-4.69.32-3,.13c-5.51.23-8.63.57-13.24.76,4.61.06,7.74.32,13.26.4l3,0,4.56-.07c0,.18,0,.38,0,.59a13.12,13.12,0,0,0,1.3,5.26,12.72,12.72,0,0,0,4.25,5,12.4,12.4,0,0,0,5.26,2.08,10.13,10.13,0,0,0,1.27.13,6.85,6.85,0,0,0,1.11,0,11.35,11.35,0,0,0,1.78-.22,10.27,10.27,0,0,0,1.26-.33,7.35,7.35,0,0,0,.87-.33,11,11,0,0,0,3.46-2.27,13.2,13.2,0,0,0,2.14-2.67,14.87,14.87,0,0,0,2.14-6A9.58,9.58,0,0,1,77.75,125,11.09,11.09,0,0,1,72,127.75c-.2,0-.43.09-.71.11s-.61.09-1,.08a10.48,10.48,0,0,1-1.34,0,4.93,4.93,0,0,1-.82-.08,7.09,7.09,0,0,1-.93-.17,10.86,10.86,0,0,1-3.78-1.61,10.65,10.65,0,0,1-3.34-3.5,9.41,9.41,0,0,1-1.31-3.89c0-.15,0-.28,0-.42l6.48-.12,9.44-.49c1.48-.1,2.89-.14,4.15-.26l1.82-.18a14.8,14.8,0,0,1,0,2.39,13.1,13.1,0,0,0,.11-2.4l1.47-.14,3.06-.29,3.61-.33,8.64-1.1c1.68-.2,3.41-.6,5.16-.92s3.49-.67,5.14-1.19l4.71-1.39c1.45-.49,2.75-1,3.86-1.45.75-.3,1.41-.54,2-.79l1.44-.71,1.81-.9a28.05,28.05,0,0,0,5.83-4.18,11.58,11.58,0,0,0,1.08-1.14c.31-.36.64-.69.92-1.08a53.53,53.53,0,0,1,5.45,3.39c.61.45,1.16.82,1.59,1.2l1.16,1,1.39,1.28.63.63a12.82,12.82,0,0,0-1.71,1.34,13.33,13.33,0,0,0-2.75,3.71c-.23.54-.43,1-.54,1.28l-.16.49a13.46,13.46,0,0,0-.27,7.6,12.75,12.75,0,0,0,3.2,5.74,12.46,12.46,0,0,0,4.76,3.06,9.78,9.78,0,0,0,1.22.37,6.93,6.93,0,0,0,1.09.21,10,10,0,0,0,1.79.13,9.73,9.73,0,0,0,1.3-.08,8,8,0,0,0,.92-.15,11,11,0,0,0,3.83-1.57,12.49,12.49,0,0,0,2.61-2.2,15,15,0,0,0,3.26-5.44,9.58,9.58,0,0,1-3.83,4.76,11.1,11.1,0,0,1-6.18,1.59,4.7,4.7,0,0,1-.72,0,8.51,8.51,0,0,1-1-.11,13.1,13.1,0,0,1-1.31-.28,5.92,5.92,0,0,1-.79-.25,6.09,6.09,0,0,1-.88-.34,10.9,10.9,0,0,1-3.4-2.31,10.68,10.68,0,0,1-2.6-4.08,9.59,9.59,0,0,1-.54-4.07c.06-.53.13-1,.19-1.26l.12-.46.1-.38c.07-.25.22-.59.38-1a10.84,10.84,0,0,1,2-3.05,11,11,0,0,1,1.58-1.35,24.21,24.21,0,0,1,2,2.63,11.82,11.82,0,0,1,2.14,5.77,20.13,20.13,0,0,0-1.05-6.29,20.4,20.4,0,0,0-1.34-3.11l.52-.23a10.93,10.93,0,0,1,7-.27c.38.11.73.26,1.07.37l.91.42a10.67,10.67,0,0,1,1.41.85,8.92,8.92,0,0,1,.94.73,10.91,10.91,0,0,1,3.54,5.62,11.14,11.14,0,0,1-.26,6.16A12.35,12.35,0,0,0,158.74,117.28Zm-80.19-2.54c-1.25.17-2.64.26-4.11.42l-9.35.91-6.34.43c0-.26.1-.61.17-1.06a10.84,10.84,0,0,1,1.4-3.38,10.51,10.51,0,0,1,3.29-3.28,11,11,0,0,1,4.15-1.54,11.15,11.15,0,0,1,2.62-.07c.4,0,.77.11,1.12.16s.67.16,1,.23a11.27,11.27,0,0,1,1.55.56,7.88,7.88,0,0,1,1.06.54,10.8,10.8,0,0,1,4.56,4.83,8,8,0,0,1,.43,1.05ZM127.93,102a10.71,10.71,0,0,1-1.26.79,55.08,55.08,0,0,1-6.21,2.76l-1.81.66-1.43.53c-.55.19-1.21.36-2,.59-1.11.31-2.38.73-3.8,1.11l-4.61,1.13c-.38.11-.77.2-1.17.3a8.88,8.88,0,0,0,3-3.83,6.45,6.45,0,0,0,.35-1,7.93,7.93,0,0,0,.3-1.46,11,11,0,0,0,0-1.93,5,5,0,0,0-.13-1.13,9.73,9.73,0,0,0-.25-1.24l-.28-.89a5.07,5.07,0,0,0-.38-.92l-.34-.71a1.83,1.83,0,0,0-.15-.28l-.7-1.07c-.2-.28-.46-.56-.68-.82a5.11,5.11,0,0,0-.63-.66,16.5,16.5,0,0,0-2.25-1.76l.24,0,2.94.71.93.22c.6.14,1.46.38,2.51.69,2.1.59,5,1.51,8,2.7a97.47,97.47,0,0,1,9.26,4c.48.23.94.47,1.4.71C128.61,101.58,128.26,101.8,127.93,102Z" style="fill:var(--bike,#202020);stroke:var(--gap,none);stroke-width:var(--gapw,0);paint-order:stroke;stroke-linejoin:round">\u003c/path>\u003cpath class="cls-1" d="M117.3,122.89c-.68,0-1.68-.06-3,0s-3,.13-5.16.27c-1.52.1-4.26.21-4.26.21l-4.66.17-5.61.28c-5.51.28-8.64.8-13.25.94,4.61.14,7.74.66,13.25,1l5.61.27,4.66.18s2.74.11,4.26.21c2.11.13,3.81.24,5.16.26s2.35,0,3,0a45.42,45.42,0,0,0,7-.9,40.27,40.27,0,0,1,6.29-.94,40.27,40.27,0,0,1-6.29-.94A44.3,44.3,0,0,0,117.3,122.89Z" style="fill:var(--bike,#202020);stroke:var(--gap,none);stroke-width:var(--gapw,0);paint-order:stroke;stroke-linejoin:round">\u003c/path>\u003cpath class="cls-1" d="M101.22,119.73c0,.21.12.32.15.5,0-.18.1-.29.14-.5s.09-.44.14-.74.08-.58.08-.58,0-.28.1-.59a1.66,1.66,0,0,0-.13-.74c-.09-.21-.29-.32-.33-.49-.05.17-.25.28-.33.49a1.63,1.63,0,0,0-.14.74c0,.31.11.59.11.59l.08.58C101.13,119.29,101.2,119.62,101.22,119.73Z" style="fill:var(--bike,#202020);stroke:var(--gap,none);stroke-width:var(--gapw,0);paint-order:stroke;stroke-linejoin:round">\u003c/path>\u003cpath class="cls-1" d="M105.24,119.73c0,.21.12.32.15.5,0-.18.11-.29.14-.5s.09-.44.14-.74l.08-.58s0-.28.1-.59a1.66,1.66,0,0,0-.13-.74c-.09-.21-.29-.32-.33-.49,0,.17-.25.28-.33.49a1.78,1.78,0,0,0-.14.74c.06.31.11.59.11.59s0,.27.08.58S105.22,119.62,105.24,119.73Z" style="fill:var(--bike,#202020);stroke:var(--gap,none);stroke-width:var(--gapw,0);paint-order:stroke;stroke-linejoin:round">\u003c/path>\u003cpath class="cls-1" d="M109.27,119.73c0,.21.11.32.14.5,0-.18.11-.29.14-.5s.09-.44.14-.74.08-.58.08-.58,0-.28.1-.59a1.66,1.66,0,0,0-.13-.74c-.09-.21-.29-.32-.33-.49,0,.17-.24.28-.33.49a1.66,1.66,0,0,0-.13.74c0,.31.1.59.1.59s0,.27.08.58S109.24,119.62,109.27,119.73Z" style="fill:var(--bike,#202020);stroke:var(--gap,none);stroke-width:var(--gapw,0);paint-order:stroke;stroke-linejoin:round">\u003c/path>\u003cpath class="cls-1" d="M113.29,119.73c0,.21.11.32.14.5,0-.18.11-.29.15-.5s.08-.44.13-.74.08-.58.08-.58,0-.28.11-.59a1.78,1.78,0,0,0-.14-.74c-.08-.21-.29-.32-.33-.49,0,.17-.24.28-.33.49a1.66,1.66,0,0,0-.13.74c0,.31.1.59.1.59l.08.58C113.2,119.29,113.26,119.62,113.29,119.73Z" style="fill:var(--bike,#202020);stroke:var(--gap,none);stroke-width:var(--gapw,0);paint-order:stroke;stroke-linejoin:round">\u003c/path>\u003cpath class="cls-1" d="M117.31,119.73c0,.21.11.32.14.5,0-.18.11-.29.15-.5s.09-.44.13-.74l.08-.58s.06-.28.11-.59a1.63,1.63,0,0,0-.14-.74c-.08-.21-.28-.32-.33-.49,0,.17-.24.28-.33.49a1.66,1.66,0,0,0-.13.74c.05.31.1.59.1.59l.08.58C117.22,119.29,117.29,119.62,117.31,119.73Z" style="fill:var(--bike,#202020);stroke:var(--gap,none);stroke-width:var(--gapw,0);paint-order:stroke;stroke-linejoin:round">\u003c/path>\u003c/svg> \u003csvg y="352.11000061035156" viewBox="2.930000066757202 6.380000114440918 188.53001403808594 28.279998779296875" x="212.31838958740235" height="28.279998779296875" width="188.53001403808594" xmlns="http://www.w3.org/2000/svg" style="overflow: visible;">\u003cg fill="var(--word,#202020)" style="">\u003cpath d="M11.40 24.85L11.40 24.85L6.54 24.85L6.54 19.08L11.02 19.08Q12.88 19.08 13.89 18.32Q14.90 17.56 15.35 16.11L15.35 16.11L18.62 6.84L25.31 6.84L25.31 7.26L21.36 17.82Q20.67 19.80 19.27 21.39Q17.86 22.99 15.88 23.92Q13.91 24.85 11.40 24.85ZM9.65 34.20L2.93 34.20L2.93 6.84L9.65 6.84L9.65 34.20ZM12.35 23.79L17.78 21.36L25.76 33.78L25.76 34.20L18.54 34.20L12.35 23.79ZM31.56 34.20L31.56 6.84L38.33 6.84L38.33 34.20L31.56 34.20ZM63.28 34.20L46.10 34.20L46.10 6.84L52.87 6.84L52.87 28.35L63.28 28.35L63.28 34.20ZM67.29 20.52L67.29 20.52Q67.29 16.34 68.93 13.15Q70.56 9.96 73.68 8.17Q76.79 6.38 81.24 6.38L81.24 6.38Q85.65 6.38 88.78 8.17Q91.92 9.96 93.55 13.15Q95.19 16.34 95.19 20.52L95.19 20.52Q95.19 24.70 93.55 27.89Q91.92 31.08 88.78 32.87Q85.65 34.66 81.24 34.66L81.24 34.66Q76.79 34.66 73.68 32.89Q70.56 31.12 68.93 27.93Q67.29 24.74 67.29 20.52ZM74.17 20.52L74.17 20.52Q74.17 22.99 74.95 24.91Q75.73 26.83 77.31 27.89Q78.88 28.96 81.24 28.96L81.24 28.96Q83.60 28.96 85.15 27.89Q86.71 26.83 87.49 24.91Q88.27 22.99 88.27 20.52L88.27 20.52Q88.27 18.05 87.49 16.13Q86.71 14.21 85.15 13.15Q83.60 12.08 81.24 12.08L81.24 12.08Q78.88 12.08 77.31 13.15Q75.73 14.21 74.95 16.13Q74.17 18.05 74.17 20.52ZM113.98 34.20L105.32 34.20L105.32 28.88L113.72 28.88Q114.86 28.88 115.62 28.31Q116.38 27.74 116.38 26.45L116.38 26.45Q116.38 25.31 115.63 24.76Q114.89 24.21 113.72 24.21L113.72 24.21L105.32 24.21L105.32 19.30L112.12 19.30Q113.41 19.30 114.23 18.75Q115.05 18.20 115.48 17.31Q115.92 16.42 115.92 15.35L115.92 15.35Q115.92 13.60 114.91 13.00Q113.91 12.39 112.42 12.39L112.42 12.39L105.32 12.39L105.32 6.84L112.92 6.84Q117.82 6.84 120.23 8.80Q122.65 10.75 122.65 14.52L122.65 14.52Q122.65 16.07 122.02 17.59Q121.39 19.11 120.16 20.31Q118.92 21.51 117.10 22.19L117.10 22.19L116.79 20.86Q119.87 21.09 121.49 22.80Q123.10 24.51 123.10 26.98L123.10 26.98Q123.10 29.22 122.06 30.84Q121.01 32.45 118.98 33.33Q116.95 34.20 113.98 34.20L113.98 34.20ZM108.43 34.20L101.67 34.20L101.67 6.84L108.43 6.84L108.43 34.20ZM129.70 34.20L129.70 6.84L136.46 6.84L136.46 34.20L129.70 34.20ZM152.75 24.85L152.75 24.85L147.89 24.85L147.89 19.08L152.37 19.08Q154.23 19.08 155.24 18.32Q156.25 17.56 156.70 16.11L156.70 16.11L159.97 6.84L166.66 6.84L166.66 7.26L162.71 17.82Q162.02 19.80 160.62 21.39Q159.21 22.99 157.24 23.92Q155.26 24.85 152.75 24.85ZM151.00 34.20L144.28 34.20L144.28 6.84L151.00 6.84L151.00 34.20ZM153.70 23.79L159.14 21.36L167.12 33.78L167.12 34.20L159.90 34.20L153.70 23.79ZM179.68 34.20L172.92 34.20L172.92 6.84L179.68 6.84L179.68 34.20ZM191.46 34.20L176.56 34.20L176.56 28.35L191.46 28.35L191.46 34.20ZM189.18 23.26L176.56 23.26L176.56 17.71L189.18 17.71L189.18 23.26ZM191.12 12.69L176.56 12.69L176.56 6.84L191.12 6.84L191.12 12.69Z" transform="translate(0, 0)">\u003c/path>\u003c/g>\u003c/svg>';
+        const $ = (id) => document.getElementById(id);
+        const esc = (v) =>
+          String(v).replace(
+            /[&<>"']/g,
+            (c) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[c],
+          );
+        const FMT = {
+          blog: [1600, 900],
+          square: [1080, 1080],
+          portrait: [1080, 1350],
+        };
+        const TH = {
+          dark: {
+            bg: "#202020",
+            ink: "#F7F7F5",
+            muted: "#BDBDB8",
+            line: "#3A3A38",
+            tick: "#4F4F4C",
+            bike: "#F7F7F5",
+            urban: "#2B2B2A",
+            water: "#173640",
+            road: "#3A3A38",
+            border: "#5A5A57",
+            place: "#8F8F8A",
+          },
+          light: {
+            bg: "#FFFFFF",
+            ink: "#202020",
+            muted: "#4F4F4C",
+            line: "#DCDCD8",
+            tick: "#DCDCD8",
+            bike: "#202020",
+            urban: "#F2F2EF",
+            water: "#CFEAF2",
+            road: "#DCDCD8",
+            border: "#BDBDB8",
+            place: "#6B6B67",
+          },
+        };
+        let BM = null;
+
+        // sample route: rough waypoints, curved in between
+        const WP = [
+          [52.52, 13.405],
+          [52.47, 13.4],
+          [52.36, 13.41],
+          [52.216, 13.447],
+          [52.17, 13.47],
+          [52.04, 13.5],
+          [51.85, 13.71],
+          [51.69, 13.65],
+          [51.63, 13.71],
+          [51.45, 13.6],
+          [51.29, 13.53],
+          [51.215, 13.725],
+          [51.05, 13.74],
+        ];
+        const sample = () => {
+          const p = [];
+          for (let i = 0; i < WP.length - 1; i++) {
+            const [a, b] = [WP[i], WP[i + 1]];
+            for (let t = 0; t < 1; t += 0.1) {
+              const w = Math.sin(t * Math.PI) * 0.012 * (i % 2 ? 1 : -1);
+              p.push([
+                a[0] + (b[0] - a[0]) * t + w * 0.6,
+                a[1] + (b[1] - a[1]) * t + w,
+              ]);
+            }
+          }
+          p.push(WP.at(-1));
+          return p;
+        };
+        const DEF = () => ({
+          title: "Berlin – Dresden",
+          sub: "20.06.2026 · über die B96",
+          start: "Berlin",
+          finish: "Dresden",
+          stops: [
+            { name: "Wünsdorf", km: 42, type: "place" },
+            { name: "Ladestopp Luckau", km: 98, type: "charge" },
+          ],
+          fmt: "blog",
+          theme: "dark",
+          ticks: true,
+          grid: false,
+          base: true,
+          pts: sample(),
+          sampleRoute: true,
+          tracks: [],
+          breaks: [],
+        });
+        let S,
+          hist = [];
+
+        const hav = (a, b) => {
+          const r = Math.PI / 180,
+            dl = (b[0] - a[0]) * r,
+            dn = (b[1] - a[1]) * r,
+            x =
+              Math.sin(dl / 2) ** 2 +
+              Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dn / 2) ** 2;
+          return 12742 * Math.asin(Math.sqrt(x));
+        };
+        // Kumulierte km entlang der Punkte. br: Indizes, an denen eine neue Datei beginnt;
+        // die Lücke davor zählt nicht zur Strecke.
+        const cum = (p, br = []) => {
+          const c = [0],
+            b = new Set(br);
+          for (let i = 1; i < p.length; i++)
+            c.push(c[i - 1] + (b.has(i) ? 0 : hav(p[i - 1], p[i])));
+          return c;
+        };
+        const tripKm = () => cum(S.pts, S.breaks).at(-1);
+        const merc = ([la, lo]) => [
+          (lo * Math.PI) / 180,
+          Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)),
+        ];
+        const simplify = (pts, tol) => {
+          if (pts.length < 3) return pts;
+          const keep = new Uint8Array(pts.length);
+          keep[0] = keep[pts.length - 1] = 1;
+          const st = [[0, pts.length - 1]];
+          while (st.length) {
+            const [a, b] = st.pop();
+            let md = 0,
+              mi = -1;
+            const [ax, ay] = pts[a],
+              [bx, by] = pts[b],
+              dx = bx - ax,
+              dy = by - ay,
+              L = Math.hypot(dx, dy) || 1;
+            for (let i = a + 1; i < b; i++) {
+              const d =
+                Math.abs(dy * pts[i][0] - dx * pts[i][1] + bx * ay - by * ax) /
+                L;
+              if (d > md) {
+                md = d;
+                mi = i;
+              }
+            }
+            if (md > tol) {
+              keep[mi] = 1;
+              st.push([a, mi], [mi, b]);
+            }
+          }
+          return pts.filter((_, i) => keep[i]);
+        };
+        const tickPath = (cx, top, h, w) =>
+          `M${(cx - w / 2).toFixed(1)} ${(top + w / 2).toFixed(1)}a${w / 2} ${w / 2} 0 0 1 ${w} 0L${cx.toFixed(1)} ${(top + h).toFixed(1)}Z`;
+
+        function scene() {
+          const [W, H] = FMT[S.fmt],
+            t = TH[S.theme],
+            u = Math.min(W, H) / 900,
+            m = 64 * u;
+          const own = S.pts.length > 1,
+            pts = own ? S.pts : sample(),
+            br = own ? S.breaks || [] : [],
+            c = cum(pts, br),
+            tot = c.at(-1);
+          let sh = "",
+            tx = [];
+          sh += `<rect width="${W}" height="${H}" fill="${t.bg}"/>`;
+          const top = m + 130 * u,
+            bot = H - m - (S.ticks ? 150 : 110) * u,
+            left = m,
+            right = W - m;
+          const mp = pts.map(merc);
+          let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+          for (const [x, y] of mp) {
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y);
+            y1 = Math.max(y1, y);
+          }
+          const pad = 40 * u,
+            aw = right - left - 2 * pad,
+            ah = bot - top - 2 * pad,
+            k = Math.min(aw / (x1 - x0 || 1e-6), ah / (y1 - y0 || 1e-6));
+          const ox = left + pad + (aw - (x1 - x0) * k) / 2,
+            oy = top + pad + (ah - (y1 - y0) * k) / 2;
+          const P = ([x, y]) => [ox + (x - x0) * k, oy + (y1 - y) * k];
+          if (S.grid) {
+            let g = "";
+            const sp = 40 * u;
+            for (let y = top; y <= bot; y += sp)
+              for (let x = left; x <= right; x += sp)
+                g += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(1.6 * u).toFixed(2)}"/>`;
+            sh += `<g fill="${t.line}">${g}</g>`;
+          }
+          const boxes = [];
+          if (S.base && BM) {
+            const vx0 = x0 - ox / k,
+              vx1 = x0 + (W - ox) / k,
+              vy1 = y1 + oy / k,
+              vy0 = y1 - (H - oy) / k;
+            const vis = (f) =>
+              !(f.b[2] < vx0 || f.b[0] > vx1 || f.b[3] < vy0 || f.b[1] > vy1);
+            const pth = (fs, close) =>
+              fs
+                .filter(vis)
+                .map((f) => {
+                  const q = simplify(f.p.map(P), 0.8 * u);
+                  return (
+                    "M" +
+                    q
+                      .map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1))
+                      .join("L") +
+                    (close ? "Z" : "")
+                  );
+                })
+                .join("");
+            sh += `<path d="${pth(BM.urban, 1)}" fill="${t.urban}"/>`;
+            sh += `<path d="${pth(BM.lakes, 1)}" fill="${t.water}"/>`;
+            sh += `<path d="${pth(BM.rivers)}" fill="none" stroke="${t.water}" stroke-width="${(2.5 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            sh += `<path d="${pth(BM.roads)}" fill="none" stroke="${t.road}" stroke-width="${(1.6 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            sh += `<path d="${pth(BM.borders)}" fill="none" stroke="${t.border}" stroke-width="${(1.5 * u).toFixed(1)}" stroke-dasharray="${8 * u} ${6 * u}"/>`;
+            const ends = [P(mp[0]), P(mp.at(-1))],
+              names = [S.start, S.finish, ...S.stops.map((s) => s.name)].map(
+                (v) => String(v).toLowerCase(),
+              );
+            BM.places.forEach((pl) => {
+              const [x, y] = P(merc([pl[0], pl[1]]));
+              if (x < left || x > right || y < top || y > bot) return;
+              if (
+                names.some((n) => n && n.includes(pl[2].toLowerCase())) ||
+                ends.some(([ex, ey]) => Math.hypot(ex - x, ey - y) < 70 * u)
+              )
+                return;
+              const fs = 18 * u,
+                wd = pl[2].length * fs * 0.55,
+                bx = [x + 8 * u, y - fs - 4 * u, x + 12 * u + wd, y + 6 * u];
+              if (
+                boxes.length > 14 ||
+                boxes.some(
+                  (b) =>
+                    !(
+                      bx[2] < b[0] ||
+                      bx[0] > b[2] ||
+                      bx[3] < b[1] ||
+                      bx[1] > b[3]
+                    ),
+                )
+              )
+                return;
+              boxes.push(bx);
+              sh += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${3 * u}" fill="${t.place}"/>`;
+              tx.push({
+                x: x + 9 * u,
+                y: y - 5 * u,
+                s: pl[2],
+                size: fs,
+                w: 500,
+                f: "DM Sans",
+                fill: t.place,
+                a: "start",
+                halo: t.bg,
+              });
+            });
+          }
+          // Jede Datei als eigenes Teilstück; Lücken zwischen Dateien gestrichelt
+          const xy = (p) => p[0].toFixed(1) + " " + p[1].toFixed(1);
+          let gap = "";
+          for (const b of br)
+            if (hav(pts[b - 1], pts[b]) > 0.3)
+              gap += `M${xy(P(mp[b - 1]))}L${xy(P(mp[b]))}`;
+          if (gap)
+            sh += `<path d="${gap}" fill="none" stroke="${t.muted}" stroke-width="${(2.5 * u).toFixed(1)}" stroke-dasharray="${(2 * u).toFixed(1)} ${(9 * u).toFixed(1)}" stroke-linecap="round"/>`;
+          const cuts = [0, ...br, mp.length],
+            line = cuts
+              .slice(0, -1)
+              .map(
+                (a, i) =>
+                  "M" +
+                  simplify(mp.slice(a, cuts[i + 1]).map(P), 1.2 * u)
+                    .map(xy)
+                    .join("L"),
+              )
+              .join("");
+          sh += `<path d="${line}" fill="none" stroke="${t.ink}" stroke-width="${(5 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+          const at = (km) => {
+            km = Math.max(0, Math.min(tot, km));
+            let i = c.findIndex((v) => v >= km);
+            if (i <= 0) return P(mp[0]);
+            const f = (km - c[i - 1]) / (c[i] - c[i - 1] || 1);
+            return P([
+              mp[i - 1][0] + (mp[i][0] - mp[i - 1][0]) * f,
+              mp[i - 1][1] + (mp[i][1] - mp[i - 1][1]) * f,
+            ]);
+          };
+          const label = (x, y, s, dy = -16) => {
+            if (!s) return;
+            const end = x > W * 0.72;
+            tx.push({
+              x: x + (end ? -18 : 18) * u,
+              y: y + dy * u,
+              s,
+              size: 24 * u,
+              w: 500,
+              f: "DM Sans",
+              fill: t.ink,
+              a: end ? "end" : "start",
+              halo: t.bg,
+            });
+          };
+          const st = P(mp[0]),
+            fi = P(mp.at(-1));
+          for (const s of S.stops) {
+            const [x, y] = at(+s.km || 0);
+            if (s.type === "charge")
+              sh += `<circle cx="${x}" cy="${y}" r="${10 * u}" fill="#1FA8C9" stroke="${t.bg}" stroke-width="${3 * u}"/>`;
+            else
+              sh += `<circle cx="${x}" cy="${y}" r="${7 * u}" fill="${t.ink}" stroke="${t.bg}" stroke-width="${3 * u}"/>`;
+            label(x, y, s.name);
+          }
+          sh += `<circle cx="${st[0]}" cy="${st[1]}" r="${10 * u}" fill="${t.bg}" stroke="${t.ink}" stroke-width="${4.5 * u}"/>`;
+          label(...st, S.start, 30);
+          sh += `<circle cx="${fi[0]}" cy="${fi[1]}" r="${20 * u}" fill="#FFD015"/>`;
+          label(...fi, S.finish, -24);
+          // header
+          tx.push({
+            x: m,
+            y: m + 52 * u,
+            s: S.title,
+            size: 60 * u,
+            w: 700,
+            f: "Kufam",
+            fill: t.ink,
+            a: "start",
+            halo: t.bg,
+          });
+          tx.push({
+            x: m,
+            y: m + 96 * u,
+            s: S.sub,
+            size: 26 * u,
+            w: 500,
+            f: "DM Sans",
+            fill: t.muted,
+            a: "start",
+            halo: t.bg,
+          });
+          // scale bar
+          const midLat =
+              ((pts.reduce((a, p) => a + p[0], 0) / pts.length) * Math.PI) /
+              180,
+            kmPx = (6371 / k / Math.cos(0)) * Math.cos(midLat);
+          const nice =
+              [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(
+                (v) => v / kmPx >= 110 * u,
+              ) || 500,
+            bl = nice / kmPx;
+          sh += `<path d="M${right - bl} ${m + 20 * u}v${10 * u}H${right}v${-10 * u}" fill="none" stroke="${t.muted}" stroke-width="${2 * u}"/>`;
+          tx.push({
+            x: right,
+            y: m + 60 * u,
+            s: nice + " km",
+            size: 20 * u,
+            w: 500,
+            f: "DM Sans",
+            fill: t.muted,
+            a: "end",
+            halo: t.bg,
+          });
+          // stats
+          const nC = S.stops.filter((s) => s.type === "charge").length,
+            kmTxt = Math.round(tot) + " km";
+          const sy = H - m - (S.ticks ? 58 : 6) * u;
+          tx.push({
+            x: m,
+            y: sy,
+            s: kmTxt,
+            size: 64 * u,
+            w: 600,
+            f: "DM Sans",
+            fill: t.ink,
+            a: "start",
+            num: 1,
+            halo: t.bg,
+          });
+          tx.push({
+            x: m + (kmTxt.length * 34 + 24) * u,
+            y: sy,
+            s: nC
+              ? nC + (nC === 1 ? " Ladestopp" : " Ladestopps")
+              : "ohne Ladestopp",
+            size: 26 * u,
+            w: 500,
+            f: "DM Sans",
+            fill: t.muted,
+            a: "start",
+            halo: t.bg,
+          });
+          // ticks
+          const lw = 150 * u;
+          if (S.ticks) {
+            const n = 30,
+              x0t = m,
+              x1t = W - m - lw - 30 * u,
+              stp = (x1t - x0t) / (n - 1),
+              hs = new Map();
+            for (const s of S.stops)
+              if (s.type === "charge")
+                hs.set(Math.round(((+s.km || 0) / tot) * (n - 1)), 1);
+            let g = "";
+            for (let i = 0; i < n; i++) {
+              const col =
+                i === n - 1
+                  ? "#FFD015"
+                  : hs.has(i)
+                    ? "#1FA8C9"
+                    : i === 0
+                      ? t.ink
+                      : t.tick;
+              g += `<path d="${tickPath(x0t + i * stp, H - m - 30 * u, 30 * u, Math.min(11 * u, stp * 0.6))}" fill="${col}"/>`;
+            }
+            sh += g;
+          }
+          // logo symbol
+          const lh = (lw * 140) / 275;
+          sh += `<svg x="${W - m - lw}" y="${H - m - lh}" width="${lw}" height="${lh}" viewBox="150 190 275 140" style="--sun:#FFD015;--bike:${t.bike}">${LOGO}</svg>`;
+          return { W, H, sh, tx, tot };
+        }
+        const svgOf = (sc, withText = true) =>
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sc.W} ${sc.H}" width="${sc.W}" height="${sc.H}">${sc.sh}${
+            withText
+              ? sc.tx
+                  .filter((t) => t.s)
+                  .map(
+                    (t) =>
+                      `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" text-anchor="${t.a}" font-family="${t.f === "Kufam" ? "Kufam, DM Sans, sans-serif" : "DM Sans, sans-serif"}" font-weight="${t.w}" font-size="${t.size.toFixed(1)}" fill="${t.fill}"${t.num ? ' style="font-variant-numeric:tabular-nums"' : ""}${t.halo ? ` stroke="${t.halo}" stroke-width="${(t.size * 0.3).toFixed(1)}" stroke-linejoin="round" paint-order="stroke"` : ""}>${esc(t.s)}</text>`,
+                  )
+                  .join("")
+              : ""
+          }</svg>`;
+
+        function draw() {
+          const sc = scene();
+          $("preview").innerHTML = svgOf(sc);
+          $("preview").firstElementChild.setAttribute("role", "img");
+          $("preview").firstElementChild.setAttribute(
+            "aria-label",
+            "Route map preview: " + S.title,
+          );
+        }
+        // S.pts ergibt sich aus S.tracks und wird dann nicht doppelt gespeichert
+        const ser = () =>
+          JSON.stringify(S, (k, v) =>
+            k === "pts" && v === S.pts && S.tracks?.length ? undefined : v,
+          );
+        const restore = (d) => {
+          S = Object.assign(DEF(), d);
+          // ältere Speicherstände: eine GPX-Datei ohne Trackliste
+          if (!S.sampleRoute && !S.tracks.length && S.pts.length > 1)
+            S.tracks = [
+              { id: "t1", name: S.file || "GPX", pts: S.pts, n: S.pts.length, t0: null },
+            ];
+          if (S.tracks.length) rebuild();
+        };
+        function save() {
+          try {
+            localStorage.setItem("kb-route-map", ser());
+          } catch {}
+        }
+        function commit() {
+          hist.push(ser());
+          if (hist.length > 50) hist.shift();
+        }
+        function set(k, v, undoable = true) {
+          if (undoable) commit();
+          S[k] = v;
+          draw();
+          save();
+        }
+
+        function renderStops() {
+          $("stops").innerHTML =
+            S.stops
+              .map(
+                (s, i) =>
+                  `<div class="stop"><label>Name<input id="sn${i}" data-i="${i}" data-k="name" value="${esc(s.name)}"></label><label>km<input id="sk${i}" data-i="${i}" data-k="km" type="number" min="0" step="1" inputmode="numeric" value="${esc(s.km)}"></label><label>Type<select id="st${i}" data-i="${i}" data-k="type"><option value="charge"${s.type === "charge" ? " selected" : ""}>Charging</option><option value="place"${s.type !== "charge" ? " selected" : ""}>Place</option></select></label><button type="button" data-del="${i}" aria-label="Remove stop ${i + 1}">×</button></div>`,
+              )
+              .join("") || '<p class="note">No stops yet.</p>';
+          renderCalc();
+        }
+        function syncForm() {
+          for (const k of ["title", "sub", "start", "finish"])
+            $(k).value = S[k];
+          $("ticks").checked = S.ticks;
+          $("grid").checked = S.grid;
+          $("base").checked = S.base !== false;
+          for (const g of ["fmt", "theme"])
+            for (const b of $(g).children)
+              b.setAttribute("aria-pressed", b.dataset.v === S[g]);
+          $("srcNote").textContent = S.sampleRoute
+            ? "Showing a sample route, roughly Berlin to Dresden."
+            : S.tracks.length > 1
+              ? "Trip: " +
+                S.tracks.length +
+                " files joined, " +
+                Math.round(tripKm()) +
+                " km."
+              : "Route: " +
+                (S.tracks[0]?.name || S.file || "your GPX") +
+                ", " +
+                Math.round(tripKm()) +
+                " km.";
+          renderStops();
+          renderTracks();
+        }
+        // Ladeplan aus dem Reisetempo-Rechner (gleiche Website, im Browser gespeichert)
+        const PLAN_KEY = "kb-charge-plan";
+        const readPlan = () => {
+          try {
+            const p = JSON.parse(localStorage.getItem(PLAN_KEY) || "null");
+            return p && Array.isArray(p.stops) ? p : null;
+          } catch {
+            return null;
+          }
+        };
+        const stopsTxt = (n) =>
+          n === 0 ? "no charging stop" : n + (n === 1 ? " charging stop" : " charging stops");
+        function renderCalc() {
+          const p = readPlan(),
+            km = Math.round(tripKm()),
+            link = `<a href="index-calculator.html?strecke=${km}">${p ? "Recalculate" : "Plan charging stops"} for ${km} km in the calculator</a>`;
+          if (!p) {
+            $("calcPlan").innerHTML = `<p><b>Charging plan</b></p><p>${link}, then come back here to add its stops.</p>`;
+            return;
+          }
+          const n = p.stops.length,
+            fits = p.stops.filter((s) => s.km <= km).length,
+            off = Math.abs(p.D - km) > Math.max(2, km * 0.02),
+            has = S.stops.some((s) => s.src === "calc");
+          $("calcPlan").innerHTML =
+            `<p><b>From the calculator:</b> ${p.v} km/h${p.best ? " (best speed)" : ""}, ${stopsTxt(n)}, planned for ${p.D} km.</p>` +
+            (off
+              ? `<p>This trip is ${km} km, so the stops may not fit.${fits < n ? (n - fits === 1 ? " 1 of them lies" : " " + (n - fits) + " of them lie") + " beyond the end and would be left out." : ""}</p>`
+              : "") +
+            (n
+              ? `<div class="seg"><button type="button" id="calcAdd"${fits ? "" : " disabled"}>${has ? "Replace" : "Add"} ${stopsTxt(fits)}</button></div>`
+              : "") +
+            `<p>${link}</p>`;
+        }
+        $("calcPlan").addEventListener("click", (e) => {
+          if (!e.target.closest("#calcAdd")) return;
+          const p = readPlan();
+          if (!p) return renderCalc();
+          const km = tripKm();
+          commit();
+          // frühere Übernahmen ersetzen, eigene Stopps bleiben
+          S.stops = S.stops.filter((s) => s.src !== "calc");
+          const add = p.stops
+            .filter((s) => s.km <= km)
+            .map((s, i) => ({
+              name: "Ladestopp " + (i + 1) + " · " + s.min + " min",
+              km: s.km,
+              type: "charge",
+              src: "calc",
+            }));
+          S.stops.push(...add);
+          S.stops.sort((a, b) => a.km - b.km);
+          renderStops();
+          renderCalc();
+          draw();
+          save();
+          $("msg").textContent =
+            "Added " + stopsTxt(add.length) + " from the calculator (" + p.v + " km/h).";
+          $("calcAdd")?.focus();
+        });
+        // Plan im anderen Tab geändert oder per Zurück hierher gekommen: neu anzeigen
+        window.addEventListener("storage", (e) => {
+          if (e.key === PLAN_KEY || e.key === null) renderCalc();
+        });
+        window.addEventListener("pageshow", () => S && renderCalc());
+        function renderTracks() {
+          const n = S.tracks.length;
+          $("tracks").innerHTML = n
+            ? S.tracks
+                .map(
+                  (t, i) =>
+                    `<li class="trk"><span><b>${i + 1}. ${esc(t.name)}</b><span class="note">${Math.round(cum(t.pts).at(-1))} km${t.t0 != null ? " · " + esc(new Date(t.t0).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })) : ""}</span></span><button type="button" data-mv="${i}" data-d="-1" aria-label="Move ${esc(t.name)} up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" data-mv="${i}" data-d="1" aria-label="Move ${esc(t.name)} down"${i === n - 1 ? " disabled" : ""}>↓</button><button type="button" data-rm="${i}" aria-label="Remove ${esc(t.name)}">×</button></li>`,
+                )
+                .join("")
+            : '<li class="note">Sample route. Load GPX files to make your own trip.</li>';
+        }
+        function start(d) {
+          restore(d && (d.pts || d.tracks?.length) ? d : {});
+          syncForm();
+          draw();
+        }
+
+        for (const k of ["title", "sub", "start", "finish"]) {
+          $(k).addEventListener("focus", commit);
+          $(k).addEventListener("input", (e) => set(k, e.target.value, false));
+        }
+        $("ticks").addEventListener("change", (e) =>
+          set("ticks", e.target.checked),
+        );
+        $("grid").addEventListener("change", (e) =>
+          set("grid", e.target.checked),
+        );
+        $("base").addEventListener("change", (e) =>
+          set("base", e.target.checked),
+        );
+        for (const g of ["fmt", "theme"])
+          $(g).addEventListener("click", (e) => {
+            const v = e.target.closest("button")?.dataset.v;
+            if (!v) return;
+            set(g, v);
+            syncForm();
+          });
+        $("stops").addEventListener("focusin", (e) => {
+          if (e.target.dataset.k) commit();
+        });
+        $("stops").addEventListener("input", (e) => {
+          const { i, k } = e.target.dataset;
+          if (i == null) return;
+          S.stops[i][k] = k === "km" ? +e.target.value : e.target.value;
+          // von Hand gesetzte km bleiben, auch wenn die Dateien umsortiert werden
+          if (k === "km") delete S.stops[i].ll;
+          draw();
+          save();
+        });
+        $("stops").addEventListener("click", (e) => {
+          const d = e.target.dataset.del;
+          if (d == null) return;
+          commit();
+          S.stops.splice(+d, 1);
+          renderStops();
+          draw();
+          save();
+        });
+        $("addStop").addEventListener("click", () => {
+          commit();
+          S.stops.push({
+            name: "Ladestopp",
+            km: Math.round(tripKm() / 2),
+            type: "charge",
+          });
+          renderStops();
+          draw();
+          save();
+          $("sn" + (S.stops.length - 1)).focus();
+        });
+        $("undo").addEventListener("click", () => {
+          const h = hist.pop();
+          if (!h) {
+            $("msg").textContent = "Nothing to undo.";
+            return;
+          }
+          restore(JSON.parse(h));
+          syncForm();
+          draw();
+          save();
+        });
+
+        // Eine GPX-Datei lesen: Punkte (auf höchstens 1500 ausgedünnt), erste Zeit, Wegpunkte
+        function parseGPX(text, name) {
+          const doc = new DOMParser().parseFromString(text, "application/xml");
+          let n = [...doc.getElementsByTagName("trkpt")];
+          if (n.length < 2) n = [...doc.getElementsByTagName("rtept")];
+          const pts = n
+            .map((e) => [+e.getAttribute("lat"), +e.getAttribute("lon")])
+            .filter((p) => isFinite(p[0]) && isFinite(p[1]));
+          if (pts.length < 2) return null;
+          const step = Math.ceil(pts.length / 1500),
+            thin = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+          const te = n.find((e) => e.getElementsByTagName("time")[0]),
+            t0 = te ? Date.parse(te.getElementsByTagName("time")[0].textContent) : NaN;
+          const wpts = [...doc.getElementsByTagName("wpt")]
+            .map((e) => ({
+              ll: [+e.getAttribute("lat"), +e.getAttribute("lon")],
+              name:
+                e.getElementsByTagName("name")[0]?.textContent?.trim() || "Stopp",
+            }))
+            .filter((w) => isFinite(w.ll[0]) && isFinite(w.ll[1]));
+          const title = doc
+            .querySelector("trk > name, rte > name, metadata > name")
+            ?.textContent?.trim();
+          return {
+            track: {
+              id: Math.random().toString(36).slice(2, 9),
+              name,
+              pts: thin,
+              n: pts.length,
+              t0: isFinite(t0) ? t0 : null,
+            },
+            wpts,
+            title,
+          };
+        }
+        // Nächster Punkt zu ll im Bereich [a, b)
+        const nearest = (pts, ll, a, b) => {
+          let bi = a,
+            bd = Infinity;
+          for (let i = a; i < b; i++) {
+            const d = hav(ll, pts[i]);
+            if (d < bd) {
+              bd = d;
+              bi = i;
+            }
+          }
+          return bi;
+        };
+        // Aus S.tracks die Gesamtstrecke bauen; Wegpunkt-Stopps folgen ihrer Datei
+        function rebuild() {
+          const pts = [],
+            br = [],
+            range = {};
+          for (const t of S.tracks) {
+            if (pts.length) br.push(pts.length);
+            range[t.id] = [pts.length, pts.length + t.pts.length];
+            pts.push(...t.pts);
+          }
+          if (!pts.length) {
+            Object.assign(S, { pts: sample(), breaks: [], sampleRoute: true, file: null });
+            S.stops = S.stops.filter((s) => !s.trk);
+            return;
+          }
+          S.pts = pts;
+          S.breaks = br;
+          S.stops = S.stops.filter((s) => !s.trk || range[s.trk]);
+          const c = cum(pts, br);
+          for (const s of S.stops)
+            if (s.ll && range[s.trk])
+              s.km = Math.round(c[nearest(pts, s.ll, ...range[s.trk])]);
+        }
+        // files: FileList oder Objekte mit name und text(). append: zur Reise hinzufügen statt ersetzen
+        async function loadFiles(files, append) {
+          files = [...files].filter(Boolean);
+          if (!files.length) return;
+          const res = await Promise.all(
+            files.map((f) =>
+              f
+                .text()
+                .then((t) => parseGPX(t, f.name))
+                .catch(() => null),
+            ),
+          );
+          const ok = res.filter(Boolean),
+            skipped = files.length - ok.length;
+          if (!ok.length) {
+            $("msg").textContent =
+              files.length > 1
+                ? "No track found in these files. They need <trkpt> or <rtept> points."
+                : "No track found in this file. It needs <trkpt> or <rtept> points.";
+            return;
+          }
+          commit();
+          const keep = append && !S.sampleRoute ? S.tracks : [];
+          if (!keep.length) S.stops = [];
+          ok.sort((a, b) =>
+            a.track.name.localeCompare(b.track.name, undefined, { numeric: true }),
+          );
+          const tracks = keep.concat(ok.map((r) => r.track));
+          if (tracks.every((t) => t.t0 != null)) tracks.sort((a, b) => a.t0 - b.t0);
+          S.tracks = tracks;
+          S.sampleRoute = false;
+          S.file = tracks[0].name;
+          for (const r of ok)
+            for (const w of r.wpts)
+              S.stops.push({
+                name: w.name,
+                km: 0,
+                type: /lade|charg|wallbox|supercharg/i.test(w.name) ? "charge" : "place",
+                ll: w.ll,
+                trk: r.track.id,
+              });
+          if (!keep.length) {
+            const first = ok.find((r) => r.track.id === tracks[0].id) || ok[0],
+              tn = first.title || ok.find((r) => r.title)?.title;
+            if (tn) S.title = tn;
+            S.start = "Start";
+            S.finish = "Ziel";
+          }
+          rebuild();
+          S.stops.sort((a, b) => a.km - b.km);
+          syncForm();
+          draw();
+          save();
+          const np = ok.reduce((a, r) => a + r.track.n, 0),
+            nw = ok.reduce((a, r) => a + r.wpts.length, 0);
+          $("msg").textContent =
+            (ok.length > 1 ? "Loaded " + ok.length + " files with " : "Loaded ") +
+            np +
+            " points" +
+            (nw ? " and " + nw + (nw === 1 ? " waypoint" : " waypoints") : "") +
+            (S.tracks.length > 1
+              ? ". The trip has " + S.tracks.length + " tracks, " + Math.round(tripKm()) + " km"
+              : "") +
+            "." +
+            (skipped
+              ? " " + skipped + (skipped === 1 ? " file had" : " files had") + " no track and " + (skipped === 1 ? "was" : "were") + " skipped."
+              : "");
+        }
+        // Aufruf aus der nativen App: eine Datei als neue Reise
+        const loadGPX = (text, name) =>
+          loadFiles([{ name, text: () => Promise.resolve(text) }], false);
+        $("file").addEventListener("change", (e) => {
+          loadFiles(e.target.files, false);
+          e.target.value = "";
+        });
+        $("addTrack").addEventListener("click", () => $("file2").click());
+        $("file2").addEventListener("change", (e) => {
+          loadFiles(e.target.files, true);
+          e.target.value = "";
+        });
+        $("tracks").addEventListener("click", (e) => {
+          const b = e.target.closest("button");
+          if (!b || b.disabled) return;
+          commit();
+          let focus = "#addTrack";
+          if (b.dataset.rm != null) S.tracks.splice(+b.dataset.rm, 1);
+          else {
+            const i = +b.dataset.mv,
+              j = i + +b.dataset.d;
+            [S.tracks[i], S.tracks[j]] = [S.tracks[j], S.tracks[i]];
+            focus = `[data-mv="${j}"][data-d="${b.dataset.d}"]`;
+          }
+          rebuild();
+          syncForm();
+          draw();
+          save();
+          // Liste neu gezeichnet: Fokus beim verschobenen Track halten
+          const f = document.querySelector(focus);
+          (f && !f.disabled ? f : $("addTrack")).focus();
+        });
+        const dz = $("drop");
+        dz.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          dz.classList.add("on");
+        });
+        dz.addEventListener("dragleave", () => dz.classList.remove("on"));
+        dz.addEventListener("drop", (e) => {
+          e.preventDefault();
+          dz.classList.remove("on");
+          loadFiles(e.dataTransfer.files, false);
+        });
+
+        const fname = (ext) =>
+          "kilobike-map-" +
+          (S.title || "route")
+            .toLowerCase()
+            .replace(/[^a-z0-9äöüß]+/g, "-")
+            .replace(/^-|-$/g, "") +
+          "-" +
+          S.fmt +
+          "." +
+          ext;
+        async function toPNG() {
+          const sc = scene();
+          await Promise.all(
+            ["700 60px Kufam", '500 24px "DM Sans"', '600 64px "DM Sans"'].map(
+              (f) => document.fonts.load(f),
+            ),
+          );
+          const img = new Image();
+          const url = URL.createObjectURL(
+            new Blob([svgOf(sc, false)], { type: "image/svg+xml" }),
+          );
+          await new Promise((r, j) => {
+            img.onload = r;
+            img.onerror = j;
+            img.src = url;
+          });
+          const cv = document.createElement("canvas");
+          cv.width = sc.W;
+          cv.height = sc.H;
+          const x = cv.getContext("2d");
+          x.drawImage(img, 0, 0);
+          URL.revokeObjectURL(url);
+          for (const t of sc.tx) {
+            if (!t.s) continue;
+            x.font = `${t.w} ${t.size}px ${t.f === "Kufam" ? "Kufam" : '"DM Sans"'}, sans-serif`;
+            x.textAlign = t.a === "end" ? "right" : "left";
+            if (t.halo) {
+              x.lineJoin = "round";
+              x.lineWidth = t.size * 0.3;
+              x.strokeStyle = t.halo;
+              x.strokeText(t.s, t.x, t.y);
+            }
+            x.fillStyle = t.fill;
+            x.fillText(t.s, t.x, t.y);
+          }
+          return new Promise((r) => cv.toBlob(r, "image/png"));
+        }
+        let dl = null;
+        const NATIVE = window.webkit?.messageHandlers?.kb;
+        const b64 = (blob) =>
+          new Promise((r, j) => {
+            const f = new FileReader();
+            f.onload = () => r(String(f.result).split(",")[1]);
+            f.onerror = j;
+            f.readAsDataURL(blob);
+          });
+        async function offer(blob, ext) {
+          if (NATIVE) {
+            NATIVE.postMessage({
+              type: "save",
+              filename: fname(ext),
+              b64: await b64(blob),
+            });
+            $("msg").textContent = "Choose where to save " + fname(ext) + ".";
+            return;
+          }
+          {
+            const u = URL.createObjectURL(blob),
+              l = document.createElement("a");
+            l.href = u;
+            l.download = fname(ext);
+            document.body.appendChild(l);
+            l.click();
+            l.remove();
+            setTimeout(() => URL.revokeObjectURL(u), 4000);
+            $("msg").textContent = "Saved " + fname(ext) + ".";
+            return;
+          }
+          if (dl) {
+            try {
+              await dl.save({ filename: fname(ext), data: blob });
+              $("msg").textContent = "Saved " + fname(ext) + ".";
+              return;
+            } catch (e) {
+              if (e?.code === "declined") {
+                $("msg").textContent = "Not saved.";
+                return;
+              }
+              if (e?.code === "rate_limited") {
+                $("msg").textContent = "A save prompt is already open.";
+                return;
+              }
+            }
+          }
+          const u = URL.createObjectURL(blob);
+          $("fallback").innerHTML =
+            ext === "png"
+              ? `<p class="note">Saving isn't available here. Right-click the image and choose Save Image As.</p><img alt="Rendered map" src="${u}">`
+              : "";
+          if (ext === "svg") {
+            try {
+              await navigator.clipboard.writeText(await blob.text());
+              $("msg").textContent =
+                "Saving isn't available here, so the SVG code was copied to the clipboard.";
+            } catch {
+              $("msg").textContent =
+                "Saving and copying are blocked in this view.";
+            }
+          }
+        }
+        $("png").addEventListener("click", async () => {
+          $("msg").textContent = "Rendering…";
+          try {
+            offer(await toPNG(), "png");
+          } catch {
+            $("msg").textContent = "Could not render the PNG.";
+          }
+        });
+        $("svg").addEventListener("click", () =>
+          offer(new Blob([svgOf(scene())], { type: "image/svg+xml" }), "svg"),
+        );
+        window.kbLoadGPX = loadGPX;
+        document.fonts?.ready.then(() => S && draw());
+        $("msg").textContent = "Loading map data…";
+        fetch("basemap-de.json")
+          .then((r) => r.json())
+          .then((d) => {
+            const bb = (p) => {
+              let a = [1e9, 1e9, -1e9, -1e9];
+              for (const [x, y] of p) {
+                a[0] = Math.min(a[0], x);
+                a[1] = Math.min(a[1], y);
+                a[2] = Math.max(a[2], x);
+                a[3] = Math.max(a[3], y);
+              }
+              return a;
+            };
+            const conv = (ls) =>
+              ls.map((l) => {
+                const p = l.map(([lo, la]) => merc([la, lo]));
+                return { p: p, b: bb(p) };
+              });
+            BM = { places: d.places };
+            for (const k of ["urban", "lakes", "rivers", "roads", "borders"])
+              BM[k] = conv(d[k]);
+            BM.places = d.places;
+            $("msg").textContent = "";
+            S && draw();
+          })
+          .catch(() => {
+            $("msg").textContent = "The background map could not be loaded.";
+          });
+        let saved = {};
+        try {
+          saved = JSON.parse(localStorage.getItem("kb-route-map") || "{}");
+        } catch {}
+        start(saved);
+      }
+    </script>
+  </body>
+</html>
