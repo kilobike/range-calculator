@@ -197,6 +197,30 @@
             color: #f28c18;
             font-weight: 600;
           }
+          #kbr .kbr-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px 32px;
+            margin-bottom: 24px;
+          }
+          #kbr .kbr-stat {
+            flex: 1 1 150px;
+          }
+          #kbr .kbr-big {
+            display: block;
+            font-weight: 600;
+            font-size: 32px;
+            line-height: 1.1;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+          }
+          #kbr .kbr-big.kbr-hi {
+            color: #ffd015;
+          }
+          #kbr .kbr-cap {
+            font-size: 14px;
+            color: #bdbdb8;
+          }
         </style>
         <p style="margin: 0 0 16px; font-size: 17px">
           Strecke, Ladeleistung, Zeit pro Stopp und Akkugröße einstellen. Der
@@ -351,93 +375,26 @@
           ></p>
           <button type="button" id="kbr-reset">Standardwerte</button>
         </details>
-        <div
-          style="
-            display: flex;
-            flex-wrap: wrap;
-            gap: 16px 32px;
-            margin-bottom: 24px;
-          "
-        >
-          <div style="flex: 1 1 150px">
-            <span
-              id="kbr-v"
-              class="kb-num"
-              style="
-                display: block;
-                font-weight: 600;
-                font-size: 32px;
-                line-height: 1.1;
-                white-space: nowrap;
-                color: #ffd015;
-                font-variant-numeric: tabular-nums;
-              "
-              >–</span
-            ><span style="font-size: 14px; color: #bdbdb8">bestes Tempo</span>
+        <div class="kbr-stats">
+          <div class="kbr-stat">
+            <span id="kbr-v" class="kb-num kbr-big kbr-hi">–</span
+            ><span class="kbr-cap">bestes Tempo</span>
           </div>
-          <div style="flex: 1 1 150px">
-            <span
-              id="kbr-t"
-              class="kb-num"
-              style="
-                display: block;
-                font-weight: 600;
-                font-size: 32px;
-                line-height: 1.1;
-                white-space: nowrap;
-                font-variant-numeric: tabular-nums;
-              "
-              >–</span
-            ><span style="font-size: 14px; color: #bdbdb8">Gesamtzeit</span>
+          <div class="kbr-stat">
+            <span id="kbr-t" class="kb-num kbr-big">–</span
+            ><span class="kbr-cap">Gesamtzeit</span>
           </div>
-          <div style="flex: 1 1 150px">
-            <span
-              id="kbr-n"
-              class="kb-num"
-              style="
-                display: block;
-                font-weight: 600;
-                font-size: 32px;
-                line-height: 1.1;
-                white-space: nowrap;
-                font-variant-numeric: tabular-nums;
-              "
-              >–</span
-            ><span style="font-size: 14px; color: #bdbdb8">Ladestopps</span>
+          <div class="kbr-stat">
+            <span id="kbr-n" class="kb-num kbr-big">–</span
+            ><span class="kbr-cap">Ladestopps</span>
           </div>
-          <div style="flex: 1 1 150px">
-            <span
-              id="kbr-r"
-              class="kb-num"
-              style="
-                display: block;
-                font-weight: 600;
-                font-size: 32px;
-                line-height: 1.1;
-                white-space: nowrap;
-                font-variant-numeric: tabular-nums;
-              "
-              >–</span
-            ><span style="font-size: 14px; color: #bdbdb8"
-              >Reichweite vom Start bis 10 % Rest</span
-            >
+          <div class="kbr-stat">
+            <span id="kbr-r" class="kb-num kbr-big">–</span
+            ><span class="kbr-cap">Reichweite vom Start bis 10 % Rest</span>
           </div>
-          <div style="flex: 1 1 150px">
-            <span
-              id="kbr-e"
-              class="kb-num"
-              style="
-                display: block;
-                font-weight: 600;
-                font-size: 32px;
-                line-height: 1.1;
-                white-space: nowrap;
-                font-variant-numeric: tabular-nums;
-              "
-              >–</span
-            ><span style="font-size: 14px; color: #bdbdb8"
-              >Reiseschnitt inkl. Laden</span
-            >
+          <div class="kbr-stat">
+            <span id="kbr-e" class="kb-num kbr-big">–</span
+            ><span class="kbr-cap">Reiseschnitt inkl. Laden</span>
           </div>
         </div>
         <details id="kbr-planbox">
@@ -478,7 +435,7 @@
           <button type="button" id="kbr-resetall">
             Alle Eingaben zurücksetzen
           </button>
-          <span style="font-size: 14px; color: #bdbdb8"
+          <span class="kbr-cap"
             >Deine Eingaben werden nur in diesem Browser gespeichert und beim
             nächsten Besuch wieder geladen.</span
           >
@@ -527,101 +484,163 @@
               "\u00a0min"
             );
           }
-          function calc() {
-            var D = Math.min(2000, Math.max(10, num("kbr-dist") || 300)),
-              P = +$("kbr-pow").value || 22000,
-              ts = num("kbr-stop") / 60;
-            var E = Math.min(25, Math.max(4, num("kbr-bat") || 14.4)) * 1000,
-              S0 = $("kbr-110").checked ? 110 : 100,
-              U = ((S0 - 10) / 100) * E;
-            var v1 = num("kbr-v1"),
-              c1 = num("kbr-c1"),
-              v2 = num("kbr-v2"),
-              c2 = num("kbr-c2");
-            $("kbr-stopv").textContent = Math.round(ts * 60) + " min";
-            var ok = v1 > 0 && v2 > 0 && c1 > 0 && c2 > 0 && v2 > v1 && c2 > c1,
-              b = ok ? (c2 - c1) / (v2 * v2 - v1 * v1) : 0,
-              a = ok ? c1 - b * v1 * v1 : 0;
-            if (!ok || a <= 0) {
-              $("kbr-ab").innerHTML =
-                '<span class="kbr-err">' +
-                (!ok
-                  ? "Das schnelle Tempo muss höher sein als das langsame, und sein Verbrauch auch."
-                  : "Mit diesen Werten wäre der Grundverbrauch a negativ. Bitte die Verbrauchswerte prüfen.") +
-                "</span>";
-              $("kbr-prof").open = true;
-              ["kbr-v", "kbr-t", "kbr-e", "kbr-n", "kbr-r"].forEach(
-                function (i) {
-                  $(i).textContent = "–";
-                },
-              );
-              $("kbr-bars").innerHTML = "";
-              $("kbr-range").innerHTML = "";
-              $("kbr-plan").innerHTML = "";
-              $("kbr-plansum").textContent = "Ladeplan anzeigen";
-              return;
-            }
-            $("kbr-ab").textContent =
-              "a = " +
-              de(a, 1) +
-              " Wh/km · b = " +
-              de(b, 5) +
-              " · Reichweite bei 100 km/h: " +
-              de(E / (a + b * 1e4)) +
-              " km";
+          // ---- Modell: reine Rechnung, ohne Zugriff auf die Seite ----
+          // Verbrauch c(v) = a + b·v² in Wh/km, Energie in Wh, Zeit in h.
+          var V_MIN = 50,
+            V_MAX = 140,
+            TIE = 1 / 120; // 30 s: so knapp gilt als Gleichstand
+          // a und b aus zwei Messpunkten (v1, c1) und (v2, c2)
+          function fit(v1, c1, v2, c2) {
+            if (!(v1 > 0 && v2 > 0 && c1 > 0 && c2 > 0 && v2 > v1 && c2 > c1))
+              return { error: "order" };
+            var b = (c2 - c1) / (v2 * v2 - v1 * v1),
+              a = c1 - b * v1 * v1;
+            if (a <= 0) return { error: "negative-a" };
+            return { a: a, b: b };
+          }
+          // inp: D km, P W, ts h pro Stopp, E Wh, S0 % Startladestand, v1/c1/v2/c2 Profil
+          function solve(inp) {
+            var f = fit(inp.v1, inp.c1, inp.v2, inp.c2);
+            if (f.error) return f;
+            var a = f.a,
+              b = f.b,
+              D = inp.D,
+              E = inp.E,
+              U = ((inp.S0 - 10) / 100) * E, // nutzbar bis 10 % Rest
+              LEG = 0.7 * E; // ein Stopp lädt 10 → 80 %
             function c(v) {
               return a + b * v * v;
             }
             function trip(v) {
               var need = Math.max(0, D * c(v) - U),
-                n = need > 0 ? Math.ceil(need / (0.7 * E) - 1e-9) : 0;
-              return { T: D / v + need / P + n * ts, n: n, v: v };
+                n = need > 0 ? Math.ceil(need / LEG - 1e-9) : 0;
+              return { v: v, n: n, T: D / v + need / inp.P + n * inp.ts };
             }
+            // Schnellstes Tempo; bei Gleichstand gewinnt die Variante mit weniger Stopps
             var best = null;
-            for (var v = 50; v <= 140; v++) {
+            for (var v = V_MIN; v <= V_MAX; v++) {
               var r = trip(v);
               if (
                 !best ||
-                r.T < best.T - 1 / 120 ||
-                (r.T < best.T + 1 / 120 && r.n < best.n) ||
+                r.T < best.T - TIE ||
+                (r.T < best.T + TIE && r.n < best.n) ||
                 (r.n === best.n && r.T < best.T)
               )
                 best = r;
             }
-            $("kbr-v").textContent = best.v + "\u00a0km/h";
-            $("kbr-t").textContent = hm(best.T);
-            $("kbr-e").textContent = de(D / best.T, 1) + "\u00a0km/h";
-            $("kbr-n").textContent = String(best.n);
-            $("kbr-r").textContent = de(U / c(best.v)) + "\u00a0km";
             // Ladeplan beim besten Tempo: unterwegs bis 80 %, der letzte Stopp nur so weit wie nötig
             var cons = c(best.v),
-              rows = [],
               km = U / cons,
-              rem = D * cons - U;
+              rem = D * cons - U,
+              stops = [];
             for (var k = 1; k <= best.n; k++) {
-              var e = Math.min(0.7 * E, rem);
+              var e = Math.min(LEG, rem);
               rem -= e;
-              rows.push(
-                '<li style="display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 0;border-top:1px solid #3A3A38"><span style="flex:0 0 5.5em;font-weight:600">Stopp ' +
-                  k +
-                  '</span><span style="flex:1 1 8em">nach ' +
-                  de(Math.min(km, D)) +
-                  '\u00a0km</span><span class="kb-num" style="flex:1 1 8em;font-weight:600;color:#8FDDEF;font-variant-numeric:tabular-nums">10 → ' +
-                  de(10 + (e / E) * 100) +
-                  '\u00a0%</span><span style="flex:1 1 8em;color:#BDBDB8">' +
-                  de((e / P) * 60) +
-                  "\u00a0min laden</span></li>",
-              );
-              km += (0.7 * E) / cons;
+              stops.push({
+                km: Math.min(km, D),
+                toPct: 10 + (e / E) * 100,
+                min: (e / inp.P) * 60,
+              });
+              km += LEG / cons;
             }
-            var arr = best.n ? 10 : S0 - ((D * cons) / E) * 100;
+            // Vergleichstempi, das beste immer dabei
+            function withBest(list) {
+              return list
+                .filter(function (v) {
+                  return v !== best.v;
+                })
+                .concat(best.v)
+                .sort(function (x, y) {
+                  return x - y;
+                });
+            }
+            return {
+              a: a,
+              b: b,
+              D: D,
+              S0: inp.S0,
+              range100: E / c(100),
+              best: best,
+              rangeBest: U / cons,
+              stops: stops,
+              arrPct: best.n ? 10 : inp.S0 - ((D * cons) / E) * 100,
+              trips: withBest([70, 80, 90, 100, 110, 120, 130]).map(trip),
+              ranges: withBest([
+                30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140,
+              ]).map(function (v) {
+                return { v: v, R: U / c(v), c: c(v) };
+              }),
+            };
+          }
+
+          // ---- Seite: Eingaben lesen, Ergebnis anzeigen ----
+          var STATS = ["kbr-v", "kbr-t", "kbr-e", "kbr-n", "kbr-r"];
+          function readInputs() {
+            return {
+              D: Math.min(2000, Math.max(10, num("kbr-dist") || 300)),
+              P: +$("kbr-pow").value || 22000,
+              ts: num("kbr-stop") / 60,
+              E: Math.min(25, Math.max(4, num("kbr-bat") || 14.4)) * 1000,
+              S0: $("kbr-110").checked ? 110 : 100,
+              v1: num("kbr-v1"),
+              c1: num("kbr-c1"),
+              v2: num("kbr-v2"),
+              c2: num("kbr-c2"),
+            };
+          }
+          function stopsText(n) {
+            return n + (n === 1 ? " Stopp" : " Stopps");
+          }
+          function renderError(code) {
+            $("kbr-ab").innerHTML =
+              '<span class="kbr-err">' +
+              (code === "order"
+                ? "Das schnelle Tempo muss höher sein als das langsame, und sein Verbrauch auch."
+                : "Mit diesen Werten wäre der Grundverbrauch a negativ. Bitte die Verbrauchswerte prüfen.") +
+              "</span>";
+            $("kbr-prof").open = true;
+            STATS.forEach(function (i) {
+              $(i).textContent = "–";
+            });
+            $("kbr-bars").innerHTML = "";
+            $("kbr-range").innerHTML = "";
+            $("kbr-plan").innerHTML = "";
+            $("kbr-plansum").textContent = "Ladeplan anzeigen";
+          }
+          function render(r) {
+            var best = r.best;
+            $("kbr-ab").textContent =
+              "a = " +
+              de(r.a, 1) +
+              " Wh/km · b = " +
+              de(r.b, 5) +
+              " · Reichweite bei 100 km/h: " +
+              de(r.range100) +
+              " km";
+            $("kbr-v").textContent = best.v + "\u00a0km/h";
+            $("kbr-t").textContent = hm(best.T);
+            $("kbr-e").textContent = de(r.D / best.T, 1) + "\u00a0km/h";
+            $("kbr-n").textContent = String(best.n);
+            $("kbr-r").textContent = de(r.rangeBest) + "\u00a0km";
+
             $("kbr-plansum").textContent =
               "Ladeplan bei " +
               best.v +
               "\u00a0km/h anzeigen · " +
-              (best.n
-                ? best.n + (best.n === 1 ? " Stopp" : " Stopps")
-                : "kein Stopp");
+              (best.n ? stopsText(best.n) : "kein Stopp");
+            var rows = r.stops.map(function (s, idx) {
+              return (
+                '<li style="display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 0;border-top:1px solid #3A3A38"><span style="flex:0 0 5.5em;font-weight:600">Stopp ' +
+                (idx + 1) +
+                '</span><span style="flex:1 1 8em">nach ' +
+                de(s.km) +
+                '\u00a0km</span><span class="kb-num" style="flex:1 1 8em;font-weight:600;color:#8FDDEF;font-variant-numeric:tabular-nums">10 → ' +
+                de(s.toPct) +
+                '\u00a0%</span><span style="flex:1 1 8em;color:#BDBDB8">' +
+                de(s.min) +
+                "\u00a0min laden</span></li>"
+              );
+            });
             $("kbr-plan").innerHTML =
               (best.n
                 ? '<ul style="list-style:none;margin:0;padding:0">' +
@@ -629,55 +648,51 @@
                   "</ul>"
                 : '<p style="margin:0;color:#BDBDB8">Kein Ladestopp nötig.</p>') +
               '<p class="kb-num" style="margin:8px 0 0;padding-top:8px;border-top:1px solid #3A3A38;font-variant-numeric:tabular-nums">Ankunft mit <b style="color:#8FDDEF">' +
-              de(arr) +
+              de(r.arrPct) +
               "\u00a0%</b> Ladestand. Start mit " +
-              S0 +
+              r.S0 +
               "\u00a0%, unterwegs Laden bis höchstens 80 %.</p>";
-            var vs = [70, 80, 90, 100, 110, 120, 130].filter(function (v) {
-              return v !== best.v;
-            });
-            vs.push(best.v);
-            vs.sort(function (x, y) {
-              return x - y;
-            });
-            var rs = vs.map(trip),
-              mx = Math.max.apply(
-                null,
-                rs.map(function (r) {
-                  return r.T;
-                }),
-              );
-            $("kbr-bars").innerHTML = rs
-              .map(function (r) {
+
+            var tmax = Math.max.apply(
+              null,
+              r.trips.map(function (t) {
+                return t.T;
+              }),
+            );
+            $("kbr-bars").innerHTML = r.trips
+              .map(function (t) {
                 return bar(
-                  r.v,
-                  r.T / mx,
-                  hm(r.T) + " · " + r.n + (r.n === 1 ? " Stopp" : " Stopps"),
-                  r.v === best.v,
+                  t.v,
+                  t.T / tmax,
+                  hm(t.T) + " · " + stopsText(t.n),
+                  t.v === best.v,
                 );
               })
               .join("");
-            var rv = [
-              30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140,
-            ].filter(function (v) {
-              return v !== best.v;
-            });
-            rv.push(best.v);
-            rv.sort(function (x, y) {
-              return x - y;
-            });
-            var rmax = U / c(rv[0]);
-            $("kbr-range").innerHTML = rv
-              .map(function (v) {
-                var R = U / c(v);
+
+            var rmax = Math.max.apply(
+              null,
+              r.ranges.map(function (x) {
+                return x.R;
+              }),
+            );
+            $("kbr-range").innerHTML = r.ranges
+              .map(function (x) {
                 return bar(
-                  v,
-                  R / rmax,
-                  de(R) + "\u00a0km · " + de(c(v)) + "\u00a0Wh/km",
-                  v === best.v,
+                  x.v,
+                  x.R / rmax,
+                  de(x.R) + "\u00a0km · " + de(x.c) + "\u00a0Wh/km",
+                  x.v === best.v,
                 );
               })
               .join("");
+          }
+          function calc() {
+            var inp = readInputs();
+            $("kbr-stopv").textContent = Math.round(inp.ts * 60) + " min";
+            var r = solve(inp);
+            if (r.error) renderError(r.error);
+            else render(r);
           }
           function bar(v, f, txt, hi) {
             return (
