@@ -385,7 +385,7 @@
           <summary id="kbr-envsum">Umgebung (optional)</summary>
           <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
             Ohne Angaben rechnet der Rechner bei Windstille, 20 °C und auf
-            Meereshöhe. Mit Wind
+            Meereshöhe, ohne Höhenunterschied. Mit Wind
             zählt der Anteil, der von vorn oder hinten kommt: Gegenwind erhöht
             den Verbrauch, Rückenwind senkt ihn. Alle Werte gelten für die ganze
             Strecke.
@@ -505,12 +505,39 @@
           <p
             style="margin: -16px 0 24px; font-size: 14px; color: #bdbdb8"
           >
-            Höhe über dem Meer, −100 bis 4000 m. In der Höhe ist die Luft dünner
-            und bremst weniger. Gerechnet wird mit der mittleren Höhe aus Start
-            und Ziel; der Höhenunterschied selbst (Steigung) zählt noch nicht.
+            Höhe über dem Meer, −100 bis 4000 m. Die mittlere Höhe bestimmt die
+            Luftdichte: oben ist die Luft dünner und bremst weniger. Der
+            Höhenunterschied von Start zu Ziel kostet bergauf Energie und bringt
+            bergab einen Teil zurück, verteilt auf die ganze Strecke.
           </p>
+          <div class="kbr-row">
+            <div>
+              <label for="kbr-mass">Gesamtgewicht in kg</label
+              ><input
+                id="kbr-mass"
+                type="number"
+                min="100"
+                max="600"
+                step="5"
+                value="300"
+                inputmode="decimal"
+              /><span class="kbr-hint"
+                >Motorrad, Fahrer, Ausrüstung und Gepäck, 100 bis 600 kg. Zählt
+                nur, wenn Start und Ziel unterschiedlich hoch liegen.</span
+              >
+            </div>
+          </div>
           <p
             id="kbr-airinfo"
+            class="kb-num"
+            style="
+              margin: 0 0 8px;
+              font-size: 15px;
+              font-variant-numeric: tabular-nums;
+            "
+          ></p>
+          <p
+            id="kbr-gradeinfo"
             class="kb-num"
             style="
               margin: 0;
@@ -604,6 +631,7 @@
             "kbr-loss": "0",
             "kbr-alt1": "0",
             "kbr-alt2": "0",
+            "kbr-mass": "300",
           };
           function val(i) {
             var el = $(i);
@@ -667,6 +695,14 @@
               ((273.15 + T_REF) / (273.15 + tempC))
             );
           }
+          // Energie aus dem Akku für den Höhenunterschied dh (m) bei Masse massKg, in Wh.
+          // Bergauf durch den Antriebswirkungsgrad, bergab nur dieser Anteil zurück (vorsichtig gerechnet).
+          var G = 9.81,
+            ETA_DRIVE = 0.85;
+          function climbEnergyWh(massKg, dh) {
+            var pot = (massKg * G * dh) / 3600; // J → Wh
+            return dh > 0 ? pot / ETA_DRIVE : pot * ETA_DRIVE;
+          }
           // a und b aus zwei Messpunkten (v1, c1) und (v2, c2), gemessen bei Windstille
           function fit(v1, c1, v2, c2) {
             if (!(v1 > 0 && v2 > 0 && c1 > 0 && c2 > 0 && v2 > v1 && c2 > c1))
@@ -678,7 +714,8 @@
           }
           // inp: D km, P W, ts h pro Stopp, E Wh, S0 % Startladestand, v1/c1/v2/c2 Profil,
           //      head km/h Gegenwindanteil (0 = Windstille),
-          //      rho Luftdichte relativ zu 20 °C auf Meereshöhe (1 = Profil), loss % Kapazitätsverlust (0 = keiner)
+          //      rho Luftdichte relativ zu 20 °C auf Meereshöhe (1 = Profil), loss % Kapazitätsverlust (0 = keiner),
+          //      climbWh Energie für den Höhenunterschied der ganzen Strecke (0 = eben)
           function solve(inp) {
             var f = fit(inp.v1, inp.c1, inp.v2, inp.c2);
             if (f.error) return f;
@@ -688,11 +725,14 @@
               E = inp.E * (1 - (inp.loss || 0) / 100), // bei dieser Temperatur nutzbar
               U = ((inp.S0 - 10) / 100) * E, // nutzbar bis 10 % Rest
               LEG = 0.7 * E; // ein Stopp lädt 10 → 80 %
-            var head = inp.head || 0;
-            // Luftwiderstand hängt an der Anströmung v + head; schiebt der Wind stärker, bleibt a
+            var head = inp.head || 0,
+              grade = (inp.climbWh || 0) / D; // Wh/km, gleichmäßig verteilt
+            // Luftwiderstand hängt an der Anströmung v + head; schiebt der Wind stärker, bleibt a.
+            // Bergab kann der Verbrauch nicht unter 1 Wh/km fallen (kein Nettogewinn über die Strecke).
             function c(v) {
-              var va = v + head;
-              return a + (va > 0 ? b * va * va : 0);
+              var va = v + head,
+                x = a + grade + (va > 0 ? b * va * va : 0);
+              return grade < 0 ? Math.max(1, x) : x;
             }
             function trip(v) {
               var need = Math.max(0, D * c(v) - U),
@@ -776,6 +816,7 @@
               loss: clampOr(num("kbr-loss"), 0, 50, 0),
               alt1: clampOr(num("kbr-alt1"), -100, 4000, ALT_REF),
               alt2: clampOr(num("kbr-alt2"), -100, 4000, ALT_REF),
+              mass: clampOr(num("kbr-mass"), 100, 600, 300),
             };
           }
           function clampOr(x, lo, hi, dflt) {
@@ -938,7 +979,30 @@
             if (inp.loss > 0) sum.push("Akku −" + de(inp.loss) + "\u00a0%");
             return sum.length ? sum.join(", ") : null;
           }
+          function renderGrade(inp) {
+            var dh = inp.alt2 - inp.alt1;
+            if (dh === 0) {
+              $("kbr-gradeinfo").textContent =
+                "Start und Ziel gleich hoch: kein Höhenunterschied.";
+              return;
+            }
+            $("kbr-gradeinfo").textContent =
+              "Höhenunterschied " +
+              (dh > 0 ? "+" : "−") +
+              de(Math.abs(dh)) +
+              "\u00a0m, Ø " +
+              de((Math.abs(dh) / (inp.D * 1000)) * 100, 2) +
+              "\u00a0% " +
+              (dh > 0 ? "Steigung: +" : "Gefälle: ") +
+              de(Math.abs(inp.climbWh) / 1000, 2) +
+              "\u00a0kWh " +
+              (dh > 0 ? "zusätzlich" : "gespart") +
+              " bei " +
+              de(inp.mass) +
+              "\u00a0kg";
+          }
           function renderEnv(inp, w) {
+            renderGrade(inp);
             var parts = [renderWind(w), renderAir(inp)].filter(Boolean);
             $("kbr-envsum").textContent = parts.length
               ? "Umgebung · " + parts.join(" · ")
@@ -950,6 +1014,7 @@
             var w = windComponents(inp.W, inp.dir, inp.wdir);
             inp.head = w.head;
             inp.rho = airDensityFactor(inp.temp, (inp.alt1 + inp.alt2) / 2);
+            inp.climbWh = climbEnergyWh(inp.mass, inp.alt2 - inp.alt1);
             renderEnv(inp, w);
             var r = solve(inp);
             if (r.error) renderError(r.error);
@@ -1041,11 +1106,14 @@
           anderer Temperatur oder Höhe ändert sich b mit der Luftdichte
           (b · p / 1013 hPa · 293 K / T, mit T in Kelvin und dem Luftdruck p
           der Standardatmosphäre auf der mittleren Höhe von Start und Ziel).
-          Wie stark Kälte den Akku schwächt, hängt vom Motorrad ab und wird nur
-          berücksichtigt, wenn du einen Kapazitätsverlust angibst. Annahmen:
-          10 % Reserve, Laden bis 80 % mit voller Leistung, auch bei Kälte.
-          Steigungen, also der Höhenunterschied selbst, und Ladeverluste sind
-          nicht berücksichtigt.
+          Der Höhenunterschied Δh von Start zu Ziel kostet m · g · Δh, bergauf
+          geteilt durch 85 % Antriebswirkungsgrad, bergab mal 85 % zurück, und
+          wird gleichmäßig auf die Strecke verteilt; Auf und Ab unterwegs zählt
+          nicht, nur die Differenz. Wie stark Kälte den Akku schwächt, hängt
+          vom Motorrad ab und wird nur berücksichtigt, wenn du einen
+          Kapazitätsverlust angibst. Annahmen: 10 % Reserve, Laden bis 80 % mit
+          voller Leistung, auch bei Kälte. Ladeverluste sind nicht
+          berücksichtigt.
         </p>
         <p class="muted">
           <a href="https://kilobike.de/reichweite-teil-3/"
