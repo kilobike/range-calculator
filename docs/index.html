@@ -1,75 +1,644 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reisetempo-Rechner für E-Motorräder</title>
-<meta name="description" content="Welches Tempo bringt ein Elektromotorrad mit Ladestopps am schnellsten ans Ziel? Rechner für Strecke, Ladeleistung und Zeit pro Stopp, aus der Serie Reichweite und Laden auf kilobike.de.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Kufam:wght@700&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#FFFFFF,#121212);--text:light-dark(#202020,#F7F7F5);--muted:light-dark(#4F4F4C,#BDBDB8)}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 'DM Sans',system-ui,sans-serif}
-main{max-width:720px;margin:0 auto;padding:40px 16px 56px}
-h1{font:700 clamp(32px,4vw,40px)/1.1 Kufam,'DM Sans',system-ui,sans-serif;margin:0 0 16px}
-p{margin:0 0 1em}
-a{color:inherit;text-decoration-color:#FFD015;text-decoration-thickness:3px;text-underline-offset:3px}
-.muted{font-size:14px;color:var(--muted)}
-input:focus-visible,select:focus-visible{outline:3px solid #FFD015;outline-offset:2px}
-/* Im eingebetteten Modus nur die Karte zeigen */
-.embed main{padding:0}.embed .page{display:none}.embed #kbr{margin:0!important}
-</style>
-<script>if(location.search.indexOf('eingebettet')>-1)document.documentElement.className='embed'</script>
-</head>
-<body>
-<main>
-<div class="page">
-<h1>Das beste Tempo für deine Strecke</h1>
-<p>Welches Tempo bringt ein Elektromotorrad mit 14,4 kWh Akku und Ladestopps am schnellsten ans Ziel? Die Herleitung steht in der Serie <a href="https://kilobike.de/reichweite-teil-1/">Reichweite und Laden auf kilobike.de</a>.</p>
-</div>
-<div id="kbr" class="kb-chart" style="background:#202020;color:#F7F7F5;border-radius:14px;padding:24px;margin:32px 0">
-<p style="margin:0 0 16px;font-size:17px">Strecke, Ladeleistung und Zeit pro Stopp einstellen. Der Rechner startet mit vollem Akku, lädt unterwegs von 10 auf höchstens 80 % und sucht das beste Tempo zwischen 50 und 140 km/h.</p>
-<div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:24px">
-<div style="flex:1 1 180px"><label for="kbr-dist" style="display:block;font-weight:600;font-size:15px;margin-bottom:8px">Strecke in km</label><input id="kbr-dist" type="number" min="10" max="2000" step="10" value="300" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid #4F4F4C;background:#121212;color:#F7F7F5"></div>
-<div style="flex:1 1 180px"><label for="kbr-pow" style="display:block;font-weight:600;font-size:15px;margin-bottom:8px">Ladeleistung</label><select id="kbr-pow" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid #4F4F4C;background:#121212;color:#F7F7F5"><option value="6400">6,4 kW</option><option value="12000">12 kW</option><option value="18000">18 kW</option><option value="22000" selected>22 kW</option></select></div>
-<div style="flex:1 1 180px"><label for="kbr-stop" style="display:block;font-weight:600;font-size:15px;margin-bottom:8px">Zeit pro Stopp: <span id="kbr-stopv">10 min</span></label><input id="kbr-stop" type="range" min="0" max="30" step="1" value="10" style="width:100%;min-height:44px;accent-color:#FFD015"></div>
-</div>
-<div style="display:flex;flex-wrap:wrap;gap:16px 32px;margin-bottom:24px">
-<div style="flex:1 1 130px"><span id="kbr-v" class="kb-num" style="display:block;font-weight:600;font-size:36px;line-height:1.1;color:#FFD015;font-variant-numeric:tabular-nums">–</span><span style="font-size:14px;color:#BDBDB8">bestes Tempo</span></div>
-<div style="flex:1 1 130px"><span id="kbr-t" class="kb-num" style="display:block;font-weight:600;font-size:36px;line-height:1.1;font-variant-numeric:tabular-nums">–</span><span style="font-size:14px;color:#BDBDB8">Gesamtzeit</span></div>
-<div style="flex:1 1 130px"><span id="kbr-n" class="kb-num" style="display:block;font-weight:600;font-size:36px;line-height:1.1;font-variant-numeric:tabular-nums">–</span><span style="font-size:14px;color:#BDBDB8">Ladestopps</span></div>
-</div>
-<div id="kbr-bars"></div>
-<p style="margin:16px 0 0;font-size:14px;color:#BDBDB8">Gesamtzeit bei verschiedenen Tempi, das beste in Gelb. Bei Gleichstand gewinnt die Variante mit weniger Stopps.</p>
-</div>
-<script>
-(function(){
-var a=52.2,b=0.00604,E=14400;
-function c(v){return a+b*v*v}
-function $(i){return document.getElementById(i)}
-function hm(h){var m=Math.round(h*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'}
-function trip(D,P,ts,v){var need=Math.max(0,D*c(v)-0.9*E),n=need>0?Math.ceil(need/(0.7*E)-1e-9):0;return{T:D/v+need/P+n*ts,n:n,v:v}}
-function calc(){
-  var D=Math.min(2000,Math.max(10,+$('kbr-dist').value||300)),P=+$('kbr-pow').value,ts=(+$('kbr-stop').value)/60;
-  $('kbr-stopv').textContent=Math.round(ts*60)+' min';
-  var best=null;
-  for(var v=50;v<=140;v++){var r=trip(D,P,ts,v);if(!best||r.T<best.T-1/120||(r.T<best.T+1/120&&r.n<best.n)||(r.n===best.n&&r.T<best.T))best=r}
-  $('kbr-v').textContent=best.v+' km/h';$('kbr-t').textContent=hm(best.T);$('kbr-n').textContent=String(best.n);
-  var vs=[70,80,90,100,110,120,130].filter(function(v){return v!==best.v});vs.push(best.v);vs.sort(function(x,y){return x-y});
-  var rs=vs.map(function(v){return trip(D,P,ts,v)}),mx=Math.max.apply(null,rs.map(function(r){return r.T}));
-  $('kbr-bars').innerHTML=rs.map(function(r){var hi=r.v===best.v;return '<div style="display:flex;align-items:center;gap:12px;margin:6px 0"><span style="flex:0 0 6.5em;font-size:15px">'+r.v+' km/h</span><span style="flex:1;min-width:0"><span style="display:block;width:'+Math.max(14,r.T/mx*100).toFixed(1)+'%;background:'+(hi?'#FFD015':'#4F4F4C')+';color:'+(hi?'#202020':'#FFFFFF')+';border-radius:4px;padding:4px 8px;font-weight:600;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums">'+hm(r.T)+' · '+r.n+(r.n===1?' Stopp':' Stopps')+'</span></span></div>'}).join('');
-}
-['kbr-dist','kbr-pow','kbr-stop'].forEach(function(i){$(i).addEventListener('input',calc)});
-calc();
-})();
-</script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reisetempo-Rechner für E-Motorräder</title>
+    <meta
+      name="description"
+      content="Welches Tempo bringt ein Elektromotorrad mit Ladestopps am schnellsten ans Ziel? Rechner für Strecke, Ladeleistung und Zeit pro Stopp, aus der Serie Reichweite und Laden auf kilobike.de."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Kufam:wght@700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#ffffff, #121212);
+        --text: light-dark(#202020, #f7f7f5);
+        --muted: light-dark(#4f4f4c, #bdbdb8);
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          17px/1.6 "DM Sans",
+          system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 40px 16px 56px;
+      }
+      h1 {
+        font:
+          700 clamp(32px, 4vw, 40px)/1.1 Kufam,
+          "DM Sans",
+          system-ui,
+          sans-serif;
+        margin: 0 0 16px;
+      }
+      p {
+        margin: 0 0 1em;
+      }
+      a {
+        color: inherit;
+        text-decoration-color: #ffd015;
+        text-decoration-thickness: 3px;
+        text-underline-offset: 3px;
+      }
+      .muted {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      input:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #ffd015;
+        outline-offset: 2px;
+      }
+      /* Im eingebetteten Modus nur die Karte zeigen */
+      .embed main {
+        padding: 0;
+      }
+      .embed .page {
+        display: none;
+      }
+      .embed #kbr {
+        margin: 0 !important;
+      }
+    </style>
+    <script>
+      if (location.search.indexOf("eingebettet") > -1)
+        document.documentElement.className = "embed";
+    </script>
+  </head>
+  <body>
+    <main>
+      <div class="page">
+        <h1>Das beste Tempo für deine Strecke</h1>
+        <p>
+          Welches Tempo bringt ein Elektromotorrad mit Ladestopps am schnellsten
+          ans Ziel? Voreingestellt sind ein 14,4-kWh-Akku und das
+          Verbrauchsprofil aus der Serie. Beides kannst du an dein Motorrad
+          anpassen. Die Herleitung steht in der Serie
+          <a href="https://kilobike.de/reichweite-teil-1/"
+            >Reichweite und Laden auf kilobike.de</a
+          >.
+        </p>
+      </div>
+      <div
+        id="kbr"
+        class="kb-chart"
+        style="
+          background: #202020;
+          color: #f7f7f5;
+          border-radius: 14px;
+          padding: 24px;
+          margin: 32px 0;
+        "
+      >
+        <style>
+          #kbr input,
+          #kbr select {
+            width: 100%;
+            min-height: 44px;
+            font:
+              16px "DM Sans",
+              system-ui,
+              sans-serif;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid #4f4f4c;
+            background: #121212;
+            color: #f7f7f5;
+          }
+          #kbr input[type="range"] {
+            padding: 0;
+            border: 0;
+            background: none;
+            accent-color: #ffd015;
+          }
+          #kbr input:focus-visible,
+          #kbr select:focus-visible,
+          #kbr button:focus-visible,
+          #kbr summary:focus-visible {
+            outline: 3px solid #ffd015;
+            outline-offset: 2px;
+          }
+          #kbr label {
+            display: block;
+            font-weight: 600;
+            font-size: 15px;
+            margin-bottom: 8px;
+          }
+          #kbr .kbr-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-bottom: 24px;
+          }
+          #kbr .kbr-row > div {
+            flex: 1 1 180px;
+            min-width: 0;
+          }
+          #kbr .kbr-hint {
+            display: block;
+            font-size: 14px;
+            color: #bdbdb8;
+            margin-top: 4px;
+          }
+          #kbr details {
+            border-top: 1px solid #3a3a38;
+            border-bottom: 1px solid #3a3a38;
+            padding: 12px 0;
+            margin: 0 0 24px;
+          }
+          #kbr summary {
+            cursor: pointer;
+            font-weight: 600;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+          }
+          #kbr button {
+            min-height: 44px;
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 2px solid #f7f7f5;
+            background: transparent;
+            color: #f7f7f5;
+            font:
+              600 15px "DM Sans",
+              system-ui,
+              sans-serif;
+            cursor: pointer;
+          }
+          #kbr .kbr-err {
+            color: #f28c18;
+            font-weight: 600;
+          }
+        </style>
+        <p style="margin: 0 0 16px; font-size: 17px">
+          Strecke, Ladeleistung, Zeit pro Stopp und Akkugröße einstellen. Der
+          Rechner startet mit vollem Akku, lädt unterwegs von 10 auf höchstens
+          80 % und sucht das beste Tempo zwischen 50 und 140 km/h.
+        </p>
+        <div class="kbr-row">
+          <div>
+            <label for="kbr-dist">Strecke in km</label
+            ><input
+              id="kbr-dist"
+              type="number"
+              min="10"
+              max="2000"
+              step="10"
+              value="300"
+            />
+          </div>
+          <div>
+            <label for="kbr-pow">Ladeleistung</label
+            ><select id="kbr-pow">
+              <option value="6400">6,4 kW</option>
+              <option value="12000">12 kW</option>
+              <option value="18000">18 kW</option>
+              <option value="22000" selected>22 kW</option>
+            </select>
+          </div>
+        </div>
+        <div class="kbr-row">
+          <div>
+            <label for="kbr-stop"
+              >Zeit pro Stopp: <span id="kbr-stopv">10 min</span></label
+            ><input
+              id="kbr-stop"
+              type="range"
+              min="0"
+              max="30"
+              step="1"
+              value="10"
+            />
+          </div>
+          <div>
+            <label for="kbr-bat">Akkugröße in kWh</label
+            ><input
+              id="kbr-bat"
+              type="number"
+              min="4"
+              max="25"
+              step="0.1"
+              value="14.4"
+              inputmode="decimal"
+            /><span class="kbr-hint">nutzbare Kapazität, 4 bis 25 kWh</span>
+          </div>
+        </div>
+        <details id="kbr-prof">
+          <summary>Verbrauchsprofil anpassen</summary>
+          <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
+            Zwei Verbrauchswerte bei zwei Geschwindigkeiten genügen, zum
+            Beispiel aus der Motorrad-App oder aus Herstellerangaben (Verbrauch
+            = Akkugröße / Reichweite). Daraus berechnet der Rechner den
+            Grundverbrauch a und den Luftwiderstandsanteil b.
+          </p>
+          <div class="kbr-row">
+            <div>
+              <label for="kbr-v1">Langsam: Tempo in km/h</label
+              ><input
+                id="kbr-v1"
+                type="number"
+                min="10"
+                max="150"
+                step="1"
+                value="30"
+              />
+            </div>
+            <div>
+              <label for="kbr-c1">Verbrauch in Wh/km</label
+              ><input
+                id="kbr-c1"
+                type="number"
+                min="10"
+                max="400"
+                step="0.1"
+                value="57.6"
+                inputmode="decimal"
+              />
+            </div>
+          </div>
+          <div class="kbr-row">
+            <div>
+              <label for="kbr-v2">Schnell: Tempo in km/h</label
+              ><input
+                id="kbr-v2"
+                type="number"
+                min="10"
+                max="200"
+                step="1"
+                value="106"
+              />
+            </div>
+            <div>
+              <label for="kbr-c2">Verbrauch in Wh/km</label
+              ><input
+                id="kbr-c2"
+                type="number"
+                min="10"
+                max="400"
+                step="0.1"
+                value="120"
+                inputmode="decimal"
+              />
+            </div>
+          </div>
+          <p
+            id="kbr-ab"
+            class="kb-num"
+            style="
+              margin: 0 0 16px;
+              font-size: 15px;
+              font-variant-numeric: tabular-nums;
+            "
+          ></p>
+          <button type="button" id="kbr-reset">Standardwerte</button>
+        </details>
+        <div
+          style="
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px 32px;
+            margin-bottom: 24px;
+          "
+        >
+          <div style="flex: 1 1 150px">
+            <span
+              id="kbr-v"
+              class="kb-num"
+              style="
+                display: block;
+                font-weight: 600;
+                font-size: 32px;
+                line-height: 1.1;
+                white-space: nowrap;
+                color: #ffd015;
+                font-variant-numeric: tabular-nums;
+              "
+              >–</span
+            ><span style="font-size: 14px; color: #bdbdb8">bestes Tempo</span>
+          </div>
+          <div style="flex: 1 1 150px">
+            <span
+              id="kbr-t"
+              class="kb-num"
+              style="
+                display: block;
+                font-weight: 600;
+                font-size: 32px;
+                line-height: 1.1;
+                white-space: nowrap;
+                font-variant-numeric: tabular-nums;
+              "
+              >–</span
+            ><span style="font-size: 14px; color: #bdbdb8">Gesamtzeit</span>
+          </div>
+          <div style="flex: 1 1 150px">
+            <span
+              id="kbr-n"
+              class="kb-num"
+              style="
+                display: block;
+                font-weight: 600;
+                font-size: 32px;
+                line-height: 1.1;
+                white-space: nowrap;
+                font-variant-numeric: tabular-nums;
+              "
+              >–</span
+            ><span style="font-size: 14px; color: #bdbdb8">Ladestopps</span>
+          </div>
+          <div style="flex: 1 1 150px">
+            <span
+              id="kbr-r"
+              class="kb-num"
+              style="
+                display: block;
+                font-weight: 600;
+                font-size: 32px;
+                line-height: 1.1;
+                white-space: nowrap;
+                font-variant-numeric: tabular-nums;
+              "
+              >–</span
+            ><span style="font-size: 14px; color: #bdbdb8"
+              >Reichweite bis 10 % Rest</span
+            >
+          </div>
+        </div>
+        <div id="kbr-bars"></div>
+        <p style="margin: 16px 0 0; font-size: 14px; color: #bdbdb8">
+          Gesamtzeit bei verschiedenen Tempi, das beste in Gelb. Bei Gleichstand
+          gewinnt die Variante mit weniger Stopps.
+        </p>
+        <details id="kbr-rangebox" style="margin: 24px 0 0">
+          <summary>Reichweite je Tempo anzeigen</summary>
+          <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
+            Reichweite mit einer vollen Ladung bis 10 % Rest und Verbrauch, für
+            deine Akkugröße und dein Verbrauchsprofil. Das beste Tempo für die
+            Strecke in Gelb.
+          </p>
+          <div id="kbr-range"></div>
+        </details>
+        <div
+          style="
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px 16px;
+            margin-top: 24px;
+          "
+        >
+          <button type="button" id="kbr-resetall">
+            Alle Eingaben zurücksetzen
+          </button>
+          <span style="font-size: 14px; color: #bdbdb8"
+            >Deine Eingaben werden nur in diesem Browser gespeichert und beim
+            nächsten Besuch wieder geladen.</span
+          >
+        </div>
+      </div>
+      <script>
+        (function () {
+          var DEF = {
+            "kbr-dist": "300",
+            "kbr-pow": "22000",
+            "kbr-stop": "10",
+            "kbr-bat": "14.4",
+            "kbr-v1": "30",
+            "kbr-c1": "57.6",
+            "kbr-v2": "106",
+            "kbr-c2": "120",
+          };
+          function $(i) {
+            return document.getElementById(i);
+          }
+          function num(i) {
+            return parseFloat(String($(i).value).replace(",", "."));
+          }
+          function de(x, d) {
+            return x.toLocaleString("de-DE", {
+              minimumFractionDigits: d || 0,
+              maximumFractionDigits: d || 0,
+            });
+          }
+          function hm(h) {
+            var m = Math.round(h * 60);
+            return (
+              Math.floor(m / 60) +
+              "\u00a0h " +
+              String(m % 60).padStart(2, "0") +
+              "\u00a0min"
+            );
+          }
+          function calc() {
+            var D = Math.min(2000, Math.max(10, num("kbr-dist") || 300)),
+              P = +$("kbr-pow").value,
+              ts = num("kbr-stop") / 60;
+            var E = Math.min(25, Math.max(4, num("kbr-bat") || 14.4)) * 1000;
+            var v1 = num("kbr-v1"),
+              c1 = num("kbr-c1"),
+              v2 = num("kbr-v2"),
+              c2 = num("kbr-c2");
+            $("kbr-stopv").textContent = Math.round(ts * 60) + " min";
+            var ok = v1 > 0 && v2 > 0 && c1 > 0 && c2 > 0 && v2 > v1 && c2 > c1,
+              b = ok ? (c2 - c1) / (v2 * v2 - v1 * v1) : 0,
+              a = ok ? c1 - b * v1 * v1 : 0;
+            if (!ok || a <= 0) {
+              $("kbr-ab").innerHTML =
+                '<span class="kbr-err">' +
+                (!ok
+                  ? "Das schnelle Tempo muss höher sein als das langsame, und sein Verbrauch auch."
+                  : "Mit diesen Werten wäre der Grundverbrauch a negativ. Bitte die Verbrauchswerte prüfen.") +
+                "</span>";
+              $("kbr-prof").open = true;
+              ["kbr-v", "kbr-t", "kbr-n", "kbr-r"].forEach(function (i) {
+                $(i).textContent = "–";
+              });
+              $("kbr-bars").innerHTML = "";
+              $("kbr-range").innerHTML = "";
+              return;
+            }
+            $("kbr-ab").textContent =
+              "a = " +
+              de(a, 1) +
+              " Wh/km · b = " +
+              de(b, 5) +
+              " · Reichweite bei 100 km/h: " +
+              de(E / (a + b * 1e4)) +
+              " km";
+            function c(v) {
+              return a + b * v * v;
+            }
+            function trip(v) {
+              var need = Math.max(0, D * c(v) - 0.9 * E),
+                n = need > 0 ? Math.ceil(need / (0.7 * E) - 1e-9) : 0;
+              return { T: D / v + need / P + n * ts, n: n, v: v };
+            }
+            var best = null;
+            for (var v = 50; v <= 140; v++) {
+              var r = trip(v);
+              if (
+                !best ||
+                r.T < best.T - 1 / 120 ||
+                (r.T < best.T + 1 / 120 && r.n < best.n) ||
+                (r.n === best.n && r.T < best.T)
+              )
+                best = r;
+            }
+            $("kbr-v").textContent = best.v + "\u00a0km/h";
+            $("kbr-t").textContent = hm(best.T);
+            $("kbr-n").textContent = String(best.n);
+            $("kbr-r").textContent = de((0.9 * E) / c(best.v)) + "\u00a0km";
+            var vs = [70, 80, 90, 100, 110, 120, 130].filter(function (v) {
+              return v !== best.v;
+            });
+            vs.push(best.v);
+            vs.sort(function (x, y) {
+              return x - y;
+            });
+            var rs = vs.map(trip),
+              mx = Math.max.apply(
+                null,
+                rs.map(function (r) {
+                  return r.T;
+                }),
+              );
+            $("kbr-bars").innerHTML = rs
+              .map(function (r) {
+                return bar(
+                  r.v,
+                  r.T / mx,
+                  hm(r.T) + " · " + r.n + (r.n === 1 ? " Stopp" : " Stopps"),
+                  r.v === best.v,
+                );
+              })
+              .join("");
+            var rv = [
+              30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140,
+            ].filter(function (v) {
+              return v !== best.v;
+            });
+            rv.push(best.v);
+            rv.sort(function (x, y) {
+              return x - y;
+            });
+            var rmax = (0.9 * E) / c(rv[0]);
+            $("kbr-range").innerHTML = rv
+              .map(function (v) {
+                var R = (0.9 * E) / c(v);
+                return bar(
+                  v,
+                  R / rmax,
+                  de(R) + "\u00a0km · " + de(c(v)) + "\u00a0Wh/km",
+                  v === best.v,
+                );
+              })
+              .join("");
+          }
+          function bar(v, f, txt, hi) {
+            return (
+              '<div style="display:flex;align-items:center;gap:12px;margin:6px 0"><span style="flex:0 0 6.5em;font-size:15px">' +
+              v +
+              '\u00a0km/h</span><span style="flex:1;min-width:0"><span style="display:block;width:' +
+              Math.max(14, f * 100).toFixed(1) +
+              "%;background:" +
+              (hi ? "#FFD015" : "#4F4F4C") +
+              ";color:" +
+              (hi ? "#202020" : "#FFFFFF") +
+              ';border-radius:4px;padding:4px 8px;font-weight:600;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums">' +
+              txt +
+              "</span></span></div>"
+            );
+          }
+          // Eingaben im Browser speichern (nur auf diesem Gerät, nichts wird übertragen)
+          var KEY = "kilobike-rechner-v1";
+          function save() {
+            try {
+              var o = {};
+              Object.keys(DEF).forEach(function (i) {
+                o[i] = $(i).value;
+              });
+              localStorage.setItem(KEY, JSON.stringify(o));
+            } catch (e) {}
+          }
+          function load() {
+            try {
+              var o = JSON.parse(localStorage.getItem(KEY) || "null");
+              if (!o) return;
+              Object.keys(DEF).forEach(function (i) {
+                if (typeof o[i] !== "string") return;
+                var el = $(i),
+                  old = el.value;
+                el.value = o[i];
+                if (el.value !== o[i]) el.value = old;
+              });
+            } catch (e) {}
+          }
+          load();
+          if (
+            ["kbr-v1", "kbr-c1", "kbr-v2", "kbr-c2"].some(function (i) {
+              return $(i).value !== DEF[i];
+            })
+          )
+            $("kbr-prof").open = true;
+          Object.keys(DEF).forEach(function (i) {
+            $(i).addEventListener("input", function () {
+              calc();
+              save();
+            });
+          });
+          $("kbr-reset").addEventListener("click", function () {
+            ["kbr-bat", "kbr-v1", "kbr-c1", "kbr-v2", "kbr-c2"].forEach(
+              function (i) {
+                $(i).value = DEF[i];
+              },
+            );
+            calc();
+            save();
+          });
+          $("kbr-resetall").addEventListener("click", function () {
+            Object.keys(DEF).forEach(function (i) {
+              $(i).value = DEF[i];
+            });
+            try {
+              localStorage.removeItem(KEY);
+            } catch (e) {}
+            calc();
+          });
+          calc();
+        })();
+      </script>
 
-<div class="page">
-<p class="muted">Modell: Verbrauch = 52,2 + 0,00604 · v² Wh/km, kalibriert an 250 km in der Stadt und 120 km bei 106 km/h. Annahmen: 10 % Reserve, Laden bis 80 % mit voller Leistung. Steigungen, Wind, Kälte und Ladeverluste sind nicht berücksichtigt.</p>
-<p class="muted"><a href="https://kilobike.de/reichweite-teil-3/">Zurück zu Teil 3 auf kilobike.de</a></p>
-</div>
-</main>
-</body>
+      <div class="page">
+        <p class="muted">
+          Modell: Verbrauch = a + b · v². Voreingestellt sind a = 52,2 Wh/km und
+          b = 0,00604, kalibriert an 250 km in der Stadt und 120 km bei 106 km/h
+          mit 14,4 kWh. Annahmen: 10 % Reserve, Laden bis 80 % mit voller
+          Leistung. Steigungen, Wind, Kälte und Ladeverluste sind nicht
+          berücksichtigt.
+        </p>
+        <p class="muted">
+          <a href="https://kilobike.de/reichweite-teil-3/"
+            >Zurück zu Teil 3 auf kilobike.de</a
+          >
+        </p>
+      </div>
+    </main>
+  </body>
 </html>
