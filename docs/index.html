@@ -384,10 +384,11 @@
         <details id="kbr-env">
           <summary id="kbr-envsum">Umgebung (optional)</summary>
           <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
-            Ohne Angaben rechnet der Rechner bei Windstille. Mit Wind zählt der
-            Anteil, der von vorn oder hinten kommt: Gegenwind erhöht den
-            Verbrauch, Rückenwind senkt ihn. Wind und Richtung gelten für die
-            ganze Strecke.
+            Ohne Angaben rechnet der Rechner bei Windstille, 20 °C und auf
+            Meereshöhe. Mit Wind
+            zählt der Anteil, der von vorn oder hinten kommt: Gegenwind erhöht
+            den Verbrauch, Rückenwind senkt ihn. Alle Werte gelten für die ganze
+            Strecke.
           </p>
           <div class="kbr-row">
             <div>
@@ -437,6 +438,79 @@
           </div>
           <p
             id="kbr-windinfo"
+            class="kb-num"
+            style="
+              margin: 0 0 24px;
+              font-size: 15px;
+              font-variant-numeric: tabular-nums;
+            "
+          ></p>
+          <div class="kbr-row">
+            <div>
+              <label for="kbr-temp">Lufttemperatur in °C</label
+              ><input
+                id="kbr-temp"
+                type="number"
+                min="-20"
+                max="45"
+                step="1"
+                value="20"
+                inputmode="decimal"
+              /><span class="kbr-hint"
+                >−20 bis 45 °C. Kalte Luft ist dichter und bremst stärker.</span
+              >
+            </div>
+            <div>
+              <label for="kbr-loss">Kapazitätsverlust bei dieser Temperatur in %</label
+              ><input
+                id="kbr-loss"
+                type="number"
+                min="0"
+                max="50"
+                step="1"
+                value="0"
+                inputmode="decimal"
+              /><span class="kbr-hint"
+                >0 bis 50 %, falls du weißt, wie viel weniger dein Akku bei
+                Kälte hergibt, zum Beispiel aus der Motorrad-App</span
+              >
+            </div>
+          </div>
+          <div class="kbr-row">
+            <div>
+              <label for="kbr-alt1">Starthöhe in m</label
+              ><input
+                id="kbr-alt1"
+                type="number"
+                min="-100"
+                max="4000"
+                step="10"
+                value="0"
+                inputmode="decimal"
+              />
+            </div>
+            <div>
+              <label for="kbr-alt2">Zielhöhe in m</label
+              ><input
+                id="kbr-alt2"
+                type="number"
+                min="-100"
+                max="4000"
+                step="10"
+                value="0"
+                inputmode="decimal"
+              />
+            </div>
+          </div>
+          <p
+            style="margin: -16px 0 24px; font-size: 14px; color: #bdbdb8"
+          >
+            Höhe über dem Meer, −100 bis 4000 m. In der Höhe ist die Luft dünner
+            und bremst weniger. Gerechnet wird mit der mittleren Höhe aus Start
+            und Ziel; der Höhenunterschied selbst (Steigung) zählt noch nicht.
+          </p>
+          <p
+            id="kbr-airinfo"
             class="kb-num"
             style="
               margin: 0;
@@ -526,6 +600,10 @@
             "kbr-dir": "0",
             "kbr-ws": "0",
             "kbr-wdir": "0",
+            "kbr-temp": "20",
+            "kbr-loss": "0",
+            "kbr-alt1": "0",
+            "kbr-alt2": "0",
           };
           function val(i) {
             var el = $(i);
@@ -575,6 +653,20 @@
               cross: Math.abs(cross) < 1e-9 ? 0 : Math.abs(cross),
             };
           }
+          // Luftdichte relativ zu den Bedingungen, unter denen das Profil gilt: 20 °C auf Meereshöhe.
+          // ρ = p / (R·T); p aus der Höhe nach der Standardatmosphäre (Wetterschwankungen bleiben außen vor).
+          var T_REF = 20,
+            ALT_REF = 0,
+            P0 = 1013.25; // hPa auf Meereshöhe
+          function pressureAt(altM) {
+            return P0 * Math.pow(1 - 2.25577e-5 * altM, 5.25588);
+          }
+          function airDensityFactor(tempC, altM) {
+            return (
+              (pressureAt(altM) / pressureAt(ALT_REF)) *
+              ((273.15 + T_REF) / (273.15 + tempC))
+            );
+          }
           // a und b aus zwei Messpunkten (v1, c1) und (v2, c2), gemessen bei Windstille
           function fit(v1, c1, v2, c2) {
             if (!(v1 > 0 && v2 > 0 && c1 > 0 && c2 > 0 && v2 > v1 && c2 > c1))
@@ -585,14 +677,15 @@
             return { a: a, b: b };
           }
           // inp: D km, P W, ts h pro Stopp, E Wh, S0 % Startladestand, v1/c1/v2/c2 Profil,
-          //      head km/h Gegenwindanteil (0 = Windstille)
+          //      head km/h Gegenwindanteil (0 = Windstille),
+          //      rho Luftdichte relativ zu 20 °C auf Meereshöhe (1 = Profil), loss % Kapazitätsverlust (0 = keiner)
           function solve(inp) {
             var f = fit(inp.v1, inp.c1, inp.v2, inp.c2);
             if (f.error) return f;
             var a = f.a,
-              b = f.b,
+              b = f.b * (inp.rho || 1),
               D = inp.D,
-              E = inp.E,
+              E = inp.E * (1 - (inp.loss || 0) / 100), // bei dieser Temperatur nutzbar
               U = ((inp.S0 - 10) / 100) * E, // nutzbar bis 10 % Rest
               LEG = 0.7 * E; // ein Stopp lädt 10 → 80 %
             var head = inp.head || 0;
@@ -649,7 +742,7 @@
               b: b,
               D: D,
               S0: inp.S0,
-              range100: E / (a + b * 1e4), // Profilwert, ohne Wind
+              range100: inp.E / (a + f.b * 1e4), // Profilwert: ohne Wind, 20 °C, Meereshöhe, voller Akku
               best: best,
               rangeBest: U / cons,
               stops: stops,
@@ -679,7 +772,14 @@
               W: Math.min(80, Math.max(0, num("kbr-ws") || 0)),
               dir: +$("kbr-dir").value || 0,
               wdir: +$("kbr-wdir").value || 0,
+              temp: clampOr(num("kbr-temp"), -20, 45, T_REF), // 0 °C ist gültig, daher kein ||
+              loss: clampOr(num("kbr-loss"), 0, 50, 0),
+              alt1: clampOr(num("kbr-alt1"), -100, 4000, ALT_REF),
+              alt2: clampOr(num("kbr-alt2"), -100, 4000, ALT_REF),
             };
+          }
+          function clampOr(x, lo, hi, dflt) {
+            return isNaN(x) ? dflt : Math.min(hi, Math.max(lo, x));
           }
           function stopsText(n) {
             return n + (n === 1 ? " Stopp" : " Stopps");
@@ -791,8 +891,7 @@
                     "\u00a0km/h";
             if (h === 0 && x === 0) {
               $("kbr-windinfo").textContent = "Windstille: Es wird ohne Wind gerechnet.";
-              $("kbr-envsum").textContent = "Umgebung (optional)";
-              return;
+              return null;
             }
             $("kbr-windinfo").textContent =
               "Auf deiner Fahrtrichtung: " +
@@ -800,14 +899,58 @@
               (x > 0
                 ? " · Seitenwind " + x + "\u00a0km/h (nicht berücksichtigt)"
                 : "");
-            $("kbr-envsum").textContent = "Umgebung · " + main;
+            return main;
+          }
+          function renderAir(inp) {
+            var alt = (inp.alt1 + inp.alt2) / 2,
+              d = Math.round((airDensityFactor(inp.temp, alt) - 1) * 100),
+              parts = [];
+            parts.push(
+              d === 0
+                ? "Luftdichte wie bei 20\u00a0°C auf Meereshöhe"
+                : "Luft " +
+                    Math.abs(d) +
+                    "\u00a0% " +
+                    (d > 0 ? "dichter" : "dünner") +
+                    " als bei 20\u00a0°C auf Meereshöhe",
+            );
+            if (alt !== ALT_REF)
+              parts.push(
+                "Luftdruck auf ⌀\u00a0" +
+                  de(alt) +
+                  "\u00a0m: " +
+                  de(pressureAt(alt)) +
+                  "\u00a0hPa",
+              );
+            if (inp.loss > 0)
+              parts.push(
+                "nutzbar " +
+                  de((inp.E * (1 - inp.loss / 100)) / 1000, 1) +
+                  "\u00a0kWh statt " +
+                  de(inp.E / 1000, 1) +
+                  "\u00a0kWh",
+              );
+            $("kbr-airinfo").textContent = parts.join(" · ");
+            var sum = [];
+            if (inp.temp !== T_REF) sum.push(de(inp.temp) + "\u00a0°C");
+            if (inp.alt1 !== ALT_REF || inp.alt2 !== ALT_REF)
+              sum.push(de(inp.alt1) + " → " + de(inp.alt2) + "\u00a0m");
+            if (inp.loss > 0) sum.push("Akku −" + de(inp.loss) + "\u00a0%");
+            return sum.length ? sum.join(", ") : null;
+          }
+          function renderEnv(inp, w) {
+            var parts = [renderWind(w), renderAir(inp)].filter(Boolean);
+            $("kbr-envsum").textContent = parts.length
+              ? "Umgebung · " + parts.join(" · ")
+              : "Umgebung (optional)";
           }
           function calc() {
             var inp = readInputs();
             $("kbr-stopv").textContent = Math.round(inp.ts * 60) + " min";
             var w = windComponents(inp.W, inp.dir, inp.wdir);
             inp.head = w.head;
-            renderWind(w);
+            inp.rho = airDensityFactor(inp.temp, (inp.alt1 + inp.alt2) / 2);
+            renderEnv(inp, w);
             var r = solve(inp);
             if (r.error) renderError(r.error);
             else render(r);
@@ -894,9 +1037,15 @@
           mit 14,4 kWh. Mit Wind gilt a + b · (v + w)², wobei w der
           Gegenwindanteil ist (negativ bei Rückenwind); Seitenwind bleibt
           unberücksichtigt, und schiebt der Rückenwind stärker als das Tempo,
-          zählt nur a. Annahmen: 10 % Reserve, Laden bis 80 % mit voller
-          Leistung. Steigungen, Kälte und Ladeverluste sind nicht
-          berücksichtigt.
+          zählt nur a. Das Verbrauchsprofil gilt für 20 °C auf Meereshöhe; bei
+          anderer Temperatur oder Höhe ändert sich b mit der Luftdichte
+          (b · p / 1013 hPa · 293 K / T, mit T in Kelvin und dem Luftdruck p
+          der Standardatmosphäre auf der mittleren Höhe von Start und Ziel).
+          Wie stark Kälte den Akku schwächt, hängt vom Motorrad ab und wird nur
+          berücksichtigt, wenn du einen Kapazitätsverlust angibst. Annahmen:
+          10 % Reserve, Laden bis 80 % mit voller Leistung, auch bei Kälte.
+          Steigungen, also der Höhenunterschied selbst, und Ladeverluste sind
+          nicht berücksichtigt.
         </p>
         <p class="muted">
           <a href="https://kilobike.de/reichweite-teil-3/"
