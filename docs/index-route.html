@@ -277,6 +277,34 @@
         height: 22px;
         accent-color: #1fa8c9;
       }
+      .tracks {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 6px;
+      }
+      .trk {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 44px 44px 44px;
+        gap: 6px;
+        align-items: center;
+      }
+      .trk b {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .trk button {
+        padding: 0;
+        font-size: 18px;
+        line-height: 1;
+      }
+      .trk button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
     </style>
   </head>
   <body>
@@ -292,7 +320,7 @@
       <section id="stage">
         <div id="preview" aria-label="Map preview"></div>
         <div id="drop">
-          Drop a .gpx file here, or
+          Drop one or more .gpx files here, or
           <label
             style="
               display: inline;
@@ -302,9 +330,10 @@
               text-decoration-thickness: 3px;
               cursor: pointer;
             "
-            >choose one<input
+            >choose files<input
               type="file"
               id="file"
+              multiple
               accept=".gpx,application/gpx+xml"
               style="
                 position: absolute;
@@ -312,7 +341,7 @@
                 height: 1px;
                 opacity: 0;
               " /></label
-          >.
+          >. Several files are joined into one trip.
           <span id="srcNote"
             >Showing a sample route, roughly Berlin to Dresden.</span
           >
@@ -327,6 +356,24 @@
             <label>Start<input id="start" /></label
             ><label>Finish<input id="finish" /></label>
           </div>
+        </fieldset>
+        <fieldset>
+          <legend>Tracks</legend>
+          <ol id="tracks" class="tracks"></ol>
+          <button id="addTrack" type="button">Add GPX files to this trip</button>
+          <input
+            type="file"
+            id="file2"
+            multiple
+            accept=".gpx,application/gpx+xml"
+            hidden
+          />
+          <p class="note">
+            The files are joined in this order into one trip. If every file has
+            timestamps, they are sorted by time when loaded. The distance is the
+            sum of all tracks; a gap between two files is drawn dashed and not
+            counted.
+          </p>
         </fieldset>
         <fieldset>
           <legend>Stops</legend>
@@ -476,6 +523,8 @@
           base: true,
           pts: sample(),
           sampleRoute: true,
+          tracks: [],
+          breaks: [],
         });
         let S,
           hist = [];
@@ -489,12 +538,16 @@
               Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dn / 2) ** 2;
           return 12742 * Math.asin(Math.sqrt(x));
         };
-        const cum = (p) => {
-          const c = [0];
+        // Kumulierte km entlang der Punkte. br: Indizes, an denen eine neue Datei beginnt;
+        // die Lücke davor zählt nicht zur Strecke.
+        const cum = (p, br = []) => {
+          const c = [0],
+            b = new Set(br);
           for (let i = 1; i < p.length; i++)
-            c.push(c[i - 1] + hav(p[i - 1], p[i]));
+            c.push(c[i - 1] + (b.has(i) ? 0 : hav(p[i - 1], p[i])));
           return c;
         };
+        const tripKm = () => cum(S.pts, S.breaks).at(-1);
         const merc = ([la, lo]) => [
           (lo * Math.PI) / 180,
           Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360)),
@@ -537,8 +590,10 @@
             t = TH[S.theme],
             u = Math.min(W, H) / 900,
             m = 64 * u;
-          const pts = S.pts.length > 1 ? S.pts : sample(),
-            c = cum(pts),
+          const own = S.pts.length > 1,
+            pts = own ? S.pts : sample(),
+            br = own ? S.breaks || [] : [],
+            c = cum(pts, br),
             tot = c.at(-1);
           let sh = "",
             tx = [];
@@ -640,8 +695,26 @@
               });
             });
           }
-          const pp = simplify(mp.map(P), 1.2 * u);
-          sh += `<path d="M${pp.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L")}" fill="none" stroke="${t.ink}" stroke-width="${(5 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+          // Jede Datei als eigenes Teilstück; Lücken zwischen Dateien gestrichelt
+          const xy = (p) => p[0].toFixed(1) + " " + p[1].toFixed(1);
+          let gap = "";
+          for (const b of br)
+            if (hav(pts[b - 1], pts[b]) > 0.3)
+              gap += `M${xy(P(mp[b - 1]))}L${xy(P(mp[b]))}`;
+          if (gap)
+            sh += `<path d="${gap}" fill="none" stroke="${t.muted}" stroke-width="${(2.5 * u).toFixed(1)}" stroke-dasharray="${(2 * u).toFixed(1)} ${(9 * u).toFixed(1)}" stroke-linecap="round"/>`;
+          const cuts = [0, ...br, mp.length],
+            line = cuts
+              .slice(0, -1)
+              .map(
+                (a, i) =>
+                  "M" +
+                  simplify(mp.slice(a, cuts[i + 1]).map(P), 1.2 * u)
+                    .map(xy)
+                    .join("L"),
+              )
+              .join("");
+          sh += `<path d="${line}" fill="none" stroke="${t.ink}" stroke-width="${(5 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
           const at = (km) => {
             km = Math.max(0, Math.min(tot, km));
             let i = c.findIndex((v) => v >= km);
@@ -807,13 +880,27 @@
             "Route map preview: " + S.title,
           );
         }
+        // S.pts ergibt sich aus S.tracks und wird dann nicht doppelt gespeichert
+        const ser = () =>
+          JSON.stringify(S, (k, v) =>
+            k === "pts" && v === S.pts && S.tracks?.length ? undefined : v,
+          );
+        const restore = (d) => {
+          S = Object.assign(DEF(), d);
+          // ältere Speicherstände: eine GPX-Datei ohne Trackliste
+          if (!S.sampleRoute && !S.tracks.length && S.pts.length > 1)
+            S.tracks = [
+              { id: "t1", name: S.file || "GPX", pts: S.pts, n: S.pts.length, t0: null },
+            ];
+          if (S.tracks.length) rebuild();
+        };
         function save() {
           try {
-            localStorage.setItem("kb-route-map", JSON.stringify(S));
+            localStorage.setItem("kb-route-map", ser());
           } catch {}
         }
         function commit() {
-          hist.push(JSON.stringify(S));
+          hist.push(ser());
           if (hist.length > 50) hist.shift();
         }
         function set(k, v, undoable = true) {
@@ -843,15 +930,33 @@
               b.setAttribute("aria-pressed", b.dataset.v === S[g]);
           $("srcNote").textContent = S.sampleRoute
             ? "Showing a sample route, roughly Berlin to Dresden."
-            : "Route: " +
-              (S.file || "your GPX") +
-              ", " +
-              Math.round(cum(S.pts).at(-1)) +
-              " km.";
+            : S.tracks.length > 1
+              ? "Trip: " +
+                S.tracks.length +
+                " files joined, " +
+                Math.round(tripKm()) +
+                " km."
+              : "Route: " +
+                (S.tracks[0]?.name || S.file || "your GPX") +
+                ", " +
+                Math.round(tripKm()) +
+                " km.";
           renderStops();
+          renderTracks();
+        }
+        function renderTracks() {
+          const n = S.tracks.length;
+          $("tracks").innerHTML = n
+            ? S.tracks
+                .map(
+                  (t, i) =>
+                    `<li class="trk"><span><b>${i + 1}. ${esc(t.name)}</b><span class="note">${Math.round(cum(t.pts).at(-1))} km${t.t0 != null ? " · " + esc(new Date(t.t0).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })) : ""}</span></span><button type="button" data-mv="${i}" data-d="-1" aria-label="Move ${esc(t.name)} up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" data-mv="${i}" data-d="1" aria-label="Move ${esc(t.name)} down"${i === n - 1 ? " disabled" : ""}>↓</button><button type="button" data-rm="${i}" aria-label="Remove ${esc(t.name)}">×</button></li>`,
+                )
+                .join("")
+            : '<li class="note">Sample route. Load GPX files to make your own trip.</li>';
         }
         function start(d) {
-          S = Object.assign(DEF(), d && d.pts ? d : {});
+          restore(d && (d.pts || d.tracks?.length) ? d : {});
           syncForm();
           draw();
         }
@@ -883,6 +988,8 @@
           const { i, k } = e.target.dataset;
           if (i == null) return;
           S.stops[i][k] = k === "km" ? +e.target.value : e.target.value;
+          // von Hand gesetzte km bleiben, auch wenn die Dateien umsortiert werden
+          if (k === "km") delete S.stops[i].ll;
           draw();
           save();
         });
@@ -899,7 +1006,7 @@
           commit();
           S.stops.push({
             name: "Ladestopp",
-            km: Math.round(cum(S.pts).at(-1) / 2),
+            km: Math.round(tripKm() / 2),
             type: "charge",
           });
           renderStops();
@@ -913,73 +1020,183 @@
             $("msg").textContent = "Nothing to undo.";
             return;
           }
-          S = JSON.parse(h);
+          restore(JSON.parse(h));
           syncForm();
           draw();
           save();
         });
 
-        function loadGPX(text, name) {
+        // Eine GPX-Datei lesen: Punkte (auf höchstens 1500 ausgedünnt), erste Zeit, Wegpunkte
+        function parseGPX(text, name) {
           const doc = new DOMParser().parseFromString(text, "application/xml");
           let n = [...doc.getElementsByTagName("trkpt")];
           if (n.length < 2) n = [...doc.getElementsByTagName("rtept")];
           const pts = n
             .map((e) => [+e.getAttribute("lat"), +e.getAttribute("lon")])
             .filter((p) => isFinite(p[0]) && isFinite(p[1]));
-          if (pts.length < 2) {
+          if (pts.length < 2) return null;
+          const step = Math.ceil(pts.length / 1500),
+            thin = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+          const te = n.find((e) => e.getElementsByTagName("time")[0]),
+            t0 = te ? Date.parse(te.getElementsByTagName("time")[0].textContent) : NaN;
+          const wpts = [...doc.getElementsByTagName("wpt")]
+            .map((e) => ({
+              ll: [+e.getAttribute("lat"), +e.getAttribute("lon")],
+              name:
+                e.getElementsByTagName("name")[0]?.textContent?.trim() || "Stopp",
+            }))
+            .filter((w) => isFinite(w.ll[0]) && isFinite(w.ll[1]));
+          const title = doc
+            .querySelector("trk > name, rte > name, metadata > name")
+            ?.textContent?.trim();
+          return {
+            track: {
+              id: Math.random().toString(36).slice(2, 9),
+              name,
+              pts: thin,
+              n: pts.length,
+              t0: isFinite(t0) ? t0 : null,
+            },
+            wpts,
+            title,
+          };
+        }
+        // Nächster Punkt zu ll im Bereich [a, b)
+        const nearest = (pts, ll, a, b) => {
+          let bi = a,
+            bd = Infinity;
+          for (let i = a; i < b; i++) {
+            const d = hav(ll, pts[i]);
+            if (d < bd) {
+              bd = d;
+              bi = i;
+            }
+          }
+          return bi;
+        };
+        // Aus S.tracks die Gesamtstrecke bauen; Wegpunkt-Stopps folgen ihrer Datei
+        function rebuild() {
+          const pts = [],
+            br = [],
+            range = {};
+          for (const t of S.tracks) {
+            if (pts.length) br.push(pts.length);
+            range[t.id] = [pts.length, pts.length + t.pts.length];
+            pts.push(...t.pts);
+          }
+          if (!pts.length) {
+            Object.assign(S, { pts: sample(), breaks: [], sampleRoute: true, file: null });
+            S.stops = S.stops.filter((s) => !s.trk);
+            return;
+          }
+          S.pts = pts;
+          S.breaks = br;
+          S.stops = S.stops.filter((s) => !s.trk || range[s.trk]);
+          const c = cum(pts, br);
+          for (const s of S.stops)
+            if (s.ll && range[s.trk])
+              s.km = Math.round(c[nearest(pts, s.ll, ...range[s.trk])]);
+        }
+        // files: FileList oder Objekte mit name und text(). append: zur Reise hinzufügen statt ersetzen
+        async function loadFiles(files, append) {
+          files = [...files].filter(Boolean);
+          if (!files.length) return;
+          const res = await Promise.all(
+            files.map((f) =>
+              f
+                .text()
+                .then((t) => parseGPX(t, f.name))
+                .catch(() => null),
+            ),
+          );
+          const ok = res.filter(Boolean),
+            skipped = files.length - ok.length;
+          if (!ok.length) {
             $("msg").textContent =
-              "No track found in this file. It needs <trkpt> or <rtept> points.";
+              files.length > 1
+                ? "No track found in these files. They need <trkpt> or <rtept> points."
+                : "No track found in this file. It needs <trkpt> or <rtept> points.";
             return;
           }
           commit();
-          const step = Math.ceil(pts.length / 1500),
-            thin = pts.filter((_, i) => i % step === 0 || i === pts.length - 1),
-            c = cum(thin);
-          const wpts = [...doc.getElementsByTagName("wpt")].map((e) => {
-            const p = [+e.getAttribute("lat"), +e.getAttribute("lon")];
-            let bi = 0,
-              bd = 1e9;
-            thin.forEach((q, i) => {
-              const d = hav(p, q);
-              if (d < bd) {
-                bd = d;
-                bi = i;
-              }
-            });
-            const nm =
-              e.getElementsByTagName("name")[0]?.textContent?.trim() || "Stopp";
-            return {
-              name: nm,
-              km: Math.round(c[bi]),
-              type: /lade|charg|wallbox|supercharg/i.test(nm)
-                ? "charge"
-                : "place",
-            };
-          });
-          S.pts = thin;
+          const keep = append && !S.sampleRoute ? S.tracks : [];
+          if (!keep.length) S.stops = [];
+          ok.sort((a, b) =>
+            a.track.name.localeCompare(b.track.name, undefined, { numeric: true }),
+          );
+          const tracks = keep.concat(ok.map((r) => r.track));
+          if (tracks.every((t) => t.t0 != null)) tracks.sort((a, b) => a.t0 - b.t0);
+          S.tracks = tracks;
           S.sampleRoute = false;
-          S.file = name;
-          S.stops = wpts;
-          const tn = doc
-            .querySelector("trk > name, rte > name, metadata > name")
-            ?.textContent?.trim();
-          if (tn) S.title = tn;
-          S.start = "Start";
-          S.finish = "Ziel";
+          S.file = tracks[0].name;
+          for (const r of ok)
+            for (const w of r.wpts)
+              S.stops.push({
+                name: w.name,
+                km: 0,
+                type: /lade|charg|wallbox|supercharg/i.test(w.name) ? "charge" : "place",
+                ll: w.ll,
+                trk: r.track.id,
+              });
+          if (!keep.length) {
+            const first = ok.find((r) => r.track.id === tracks[0].id) || ok[0],
+              tn = first.title || ok.find((r) => r.title)?.title;
+            if (tn) S.title = tn;
+            S.start = "Start";
+            S.finish = "Ziel";
+          }
+          rebuild();
+          S.stops.sort((a, b) => a.km - b.km);
           syncForm();
           draw();
           save();
+          const np = ok.reduce((a, r) => a + r.track.n, 0),
+            nw = ok.reduce((a, r) => a + r.wpts.length, 0);
           $("msg").textContent =
-            "Loaded " +
-            pts.length +
+            (ok.length > 1 ? "Loaded " + ok.length + " files with " : "Loaded ") +
+            np +
             " points" +
-            (wpts.length ? " and " + wpts.length + " waypoints" : "") +
-            ".";
+            (nw ? " and " + nw + (nw === 1 ? " waypoint" : " waypoints") : "") +
+            (S.tracks.length > 1
+              ? ". The trip has " + S.tracks.length + " tracks, " + Math.round(tripKm()) + " km"
+              : "") +
+            "." +
+            (skipped
+              ? " " + skipped + (skipped === 1 ? " file had" : " files had") + " no track and " + (skipped === 1 ? "was" : "were") + " skipped."
+              : "");
         }
-        const readFile = (f) => f && f.text().then((t) => loadGPX(t, f.name));
-        $("file").addEventListener("change", (e) =>
-          readFile(e.target.files[0]),
-        );
+        // Aufruf aus der nativen App: eine Datei als neue Reise
+        const loadGPX = (text, name) =>
+          loadFiles([{ name, text: () => Promise.resolve(text) }], false);
+        $("file").addEventListener("change", (e) => {
+          loadFiles(e.target.files, false);
+          e.target.value = "";
+        });
+        $("addTrack").addEventListener("click", () => $("file2").click());
+        $("file2").addEventListener("change", (e) => {
+          loadFiles(e.target.files, true);
+          e.target.value = "";
+        });
+        $("tracks").addEventListener("click", (e) => {
+          const b = e.target.closest("button");
+          if (!b || b.disabled) return;
+          commit();
+          let focus = "#addTrack";
+          if (b.dataset.rm != null) S.tracks.splice(+b.dataset.rm, 1);
+          else {
+            const i = +b.dataset.mv,
+              j = i + +b.dataset.d;
+            [S.tracks[i], S.tracks[j]] = [S.tracks[j], S.tracks[i]];
+            focus = `[data-mv="${j}"][data-d="${b.dataset.d}"]`;
+          }
+          rebuild();
+          syncForm();
+          draw();
+          save();
+          // Liste neu gezeichnet: Fokus beim verschobenen Track halten
+          const f = document.querySelector(focus);
+          (f && !f.disabled ? f : $("addTrack")).focus();
+        });
         const dz = $("drop");
         dz.addEventListener("dragover", (e) => {
           e.preventDefault();
@@ -989,7 +1206,7 @@
         dz.addEventListener("drop", (e) => {
           e.preventDefault();
           dz.classList.remove("on");
-          readFile(e.dataTransfer.files[0]);
+          loadFiles(e.dataTransfer.files, false);
         });
 
         const fname = (ext) =>
