@@ -198,6 +198,27 @@
               sans-serif;
             cursor: pointer;
           }
+          #kbr button.kbr-pick {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            min-height: 44px;
+            margin: 2px 0;
+            padding: 4px 6px;
+            border: 2px solid transparent;
+            border-radius: 8px;
+            background: transparent;
+            text-align: left;
+            font-weight: 400;
+          }
+          #kbr button.kbr-pick:hover {
+            background: #2a2a28;
+          }
+          #kbr button.kbr-pick[aria-pressed="true"] {
+            border-color: #8fddef;
+            background: #121212;
+          }
           #kbr .kbr-err {
             color: #f28c18;
             font-weight: 600;
@@ -436,6 +457,37 @@
               >
             </div>
           </div>
+          <div style="margin: -8px 0 24px">
+            <label
+              for="kbr-wh"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-height: 44px;
+                margin: 0;
+              "
+              ><input
+                id="kbr-wh"
+                type="checkbox"
+                style="
+                  width: 22px;
+                  height: 22px;
+                  min-height: 0;
+                  padding: 0;
+                  margin: 0;
+                  flex: none;
+                  accent-color: #ffd015;
+                "
+              />
+              Wind aus dem Wetterbericht auf Fahrerhöhe umrechnen</label
+            >
+            <span class="kbr-hint"
+              >Wetterdienste messen den Wind in 10 m Höhe. Auf Fahrerhöhe ist er
+              im offenen Gelände nur knapp zwei Drittel so stark, zwischen
+              Bäumen oder Häusern noch schwächer.</span
+            >
+          </div>
           <p
             id="kbr-windinfo"
             class="kb-num"
@@ -583,7 +635,8 @@
         <div id="kbr-bars"></div>
         <p style="margin: 16px 0 0; font-size: 14px; color: #bdbdb8">
           Gesamtzeit bei verschiedenen Tempi, das beste in Gelb. Bei Gleichstand
-          gewinnt die Variante mit weniger Stopps.
+          gewinnt die Variante mit weniger Stopps. Tippe ein Tempo an, um seinen
+          Ladeplan zu sehen.
         </p>
         <details id="kbr-rangebox" style="margin: 24px 0 0">
           <summary>Reichweite je Tempo anzeigen</summary>
@@ -632,6 +685,7 @@
             "kbr-alt1": "0",
             "kbr-alt2": "0",
             "kbr-mass": "300",
+            "kbr-wh": "0",
           };
           function val(i) {
             var el = $(i);
@@ -681,6 +735,13 @@
               cross: Math.abs(cross) < 1e-9 ? 0 : Math.abs(cross),
             };
           }
+          // Wind aus 10 m Messhöhe auf Fahrerhöhe umrechnen: logarithmisches Windprofil
+          // u(z) = u10 · ln(z / z0) / ln(10 m / z0), offenes Gelände z0 = 0,03 m, Fahrer etwa 1,2 m.
+          var WIND_Z_MEAS = 10,
+            WIND_Z_RIDER = 1.2,
+            WIND_Z0 = 0.03,
+            WIND_HEIGHT_FACTOR =
+              Math.log(WIND_Z_RIDER / WIND_Z0) / Math.log(WIND_Z_MEAS / WIND_Z0); // ≈ 0,64
           // Luftdichte relativ zu den Bedingungen, unter denen das Profil gilt: 20 °C auf Meereshöhe.
           // ρ = p / (R·T); p aus der Höhe nach der Standardatmosphäre (Wetterschwankungen bleiben außen vor).
           var T_REF = 20,
@@ -751,20 +812,25 @@
               )
                 best = r;
             }
-            // Ladeplan beim besten Tempo: unterwegs bis 80 %, der letzte Stopp nur so weit wie nötig
-            var cons = c(best.v),
-              km = U / cons,
-              rem = D * cons - U,
-              stops = [];
-            for (var k = 1; k <= best.n; k++) {
-              var e = Math.min(LEG, rem);
-              rem -= e;
-              stops.push({
-                km: Math.min(km, D),
-                toPct: 10 + (e / E) * 100,
-                min: (e / inp.P) * 60,
-              });
-              km += LEG / cons;
+            // Ladeplan für ein Tempo: unterwegs bis 80 %, der letzte Stopp nur so weit wie nötig
+            function plan(t) {
+              var cons = c(t.v),
+                km = U / cons,
+                rem = D * cons - U,
+                stops = [];
+              for (var k = 1; k <= t.n; k++) {
+                var e = Math.min(LEG, rem);
+                rem -= e;
+                stops.push({
+                  km: Math.min(km, D),
+                  toPct: 10 + (e / E) * 100,
+                  min: (e / inp.P) * 60,
+                });
+                km += LEG / cons;
+              }
+              t.stops = stops;
+              t.arrPct = t.n ? 10 : inp.S0 - ((D * cons) / E) * 100;
+              return t;
             }
             // Vergleichstempi, das beste immer dabei
             function withBest(list) {
@@ -784,10 +850,11 @@
               S0: inp.S0,
               range100: inp.E / (a + f.b * 1e4), // Profilwert: ohne Wind, 20 °C, Meereshöhe, voller Akku
               best: best,
-              rangeBest: U / cons,
-              stops: stops,
-              arrPct: best.n ? 10 : inp.S0 - ((D * cons) / E) * 100,
-              trips: withBest([70, 80, 90, 100, 110, 120, 130]).map(trip),
+              rangeBest: U / c(best.v),
+              // Vergleichstempi mit eigenem Ladeplan; das beste ist immer dabei
+              trips: withBest([70, 80, 90, 100, 110, 120, 130])
+                .map(trip)
+                .map(plan),
               ranges: withBest([
                 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140,
               ]).map(function (v) {
@@ -812,6 +879,7 @@
               W: Math.min(80, Math.max(0, num("kbr-ws") || 0)),
               dir: +$("kbr-dir").value || 0,
               wdir: +$("kbr-wdir").value || 0,
+              windHeight: $("kbr-wh").checked,
               temp: clampOr(num("kbr-temp"), -20, 45, T_REF), // 0 °C ist gültig, daher kein ||
               loss: clampOr(num("kbr-loss"), 0, 50, 0),
               alt1: clampOr(num("kbr-alt1"), -100, 4000, ALT_REF),
@@ -841,8 +909,20 @@
             $("kbr-plan").innerHTML = "";
             $("kbr-plansum").textContent = "Ladeplan anzeigen";
           }
+          // Gewähltes Tempo für den Ladeplan; null = immer das beste
+          var selV = null,
+            lastBest = null;
           function render(r) {
             var best = r.best;
+            lastBest = best.v;
+            var sel =
+              r.trips.filter(function (t) {
+                return t.v === selV;
+              })[0] ||
+              r.trips.filter(function (t) {
+                return t.v === best.v;
+              })[0];
+            if (sel.v === best.v) selV = null;
             $("kbr-ab").textContent =
               "a = " +
               de(r.a, 1) +
@@ -859,10 +939,27 @@
 
             $("kbr-plansum").textContent =
               "Ladeplan bei " +
-              best.v +
-              "\u00a0km/h anzeigen · " +
-              (best.n ? stopsText(best.n) : "kein Stopp");
-            var rows = r.stops.map(function (s, idx) {
+              sel.v +
+              "\u00a0km/h" +
+              (sel.v === best.v ? "" : " (gewählt)") +
+              " anzeigen · " +
+              (sel.n ? stopsText(sel.n) : "kein Stopp");
+            var dT = Math.round((sel.T - best.T) * 60),
+              note =
+                sel.v === best.v
+                  ? ""
+                  : '<p style="margin:0 0 8px;color:#BDBDB8">Gewählt: ' +
+                    sel.v +
+                    "\u00a0km/h, Gesamtzeit " +
+                    hm(sel.T) +
+                    ", " +
+                    (dT > 0
+                      ? dT + "\u00a0min langsamer als"
+                      : "gleich schnell wie") +
+                    " das beste Tempo (" +
+                    best.v +
+                    "\u00a0km/h).</p>";
+            var rows = sel.stops.map(function (s, idx) {
               return (
                 '<li style="display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 0;border-top:1px solid #3A3A38"><span style="flex:0 0 5.5em;font-weight:600">Stopp ' +
                 (idx + 1) +
@@ -876,13 +973,14 @@
               );
             });
             $("kbr-plan").innerHTML =
-              (best.n
+              note +
+              (sel.n
                 ? '<ul style="list-style:none;margin:0;padding:0">' +
                   rows.join("") +
                   "</ul>"
                 : '<p style="margin:0;color:#BDBDB8">Kein Ladestopp nötig.</p>') +
               '<p class="kb-num" style="margin:8px 0 0;padding-top:8px;border-top:1px solid #3A3A38;font-variant-numeric:tabular-nums">Ankunft mit <b style="color:#8FDDEF">' +
-              de(r.arrPct) +
+              de(sel.arrPct) +
               "\u00a0%</b> Ladestand. Start mit " +
               r.S0 +
               "\u00a0%, unterwegs Laden bis höchstens 80 %.</p>";
@@ -900,6 +998,7 @@
                   t.T / tmax,
                   hm(t.T) + " · " + stopsText(t.n),
                   t.v === best.v,
+                  t.v === sel.v,
                 );
               })
               .join("");
@@ -921,7 +1020,7 @@
               })
               .join("");
           }
-          function renderWind(w) {
+          function renderWind(w, inp) {
             var h = Math.round(Math.abs(w.head)),
               x = Math.round(w.cross),
               main =
@@ -939,6 +1038,13 @@
               main +
               (x > 0
                 ? " · Seitenwind " + x + "\u00a0km/h (nicht berücksichtigt)"
+                : "") +
+              (inp.windHeight
+                ? " · umgerechnet aus " +
+                  de(inp.W) +
+                  "\u00a0km/h in 10\u00a0m Höhe (Faktor " +
+                  de(WIND_HEIGHT_FACTOR, 2) +
+                  ")"
                 : "");
             return main;
           }
@@ -1003,7 +1109,7 @@
           }
           function renderEnv(inp, w) {
             renderGrade(inp);
-            var parts = [renderWind(w), renderAir(inp)].filter(Boolean);
+            var parts = [renderWind(w, inp), renderAir(inp)].filter(Boolean);
             $("kbr-envsum").textContent = parts.length
               ? "Umgebung · " + parts.join(" · ")
               : "Umgebung (optional)";
@@ -1011,7 +1117,11 @@
           function calc() {
             var inp = readInputs();
             $("kbr-stopv").textContent = Math.round(inp.ts * 60) + " min";
-            var w = windComponents(inp.W, inp.dir, inp.wdir);
+            var w = windComponents(
+              inp.W * (inp.windHeight ? WIND_HEIGHT_FACTOR : 1),
+              inp.dir,
+              inp.wdir,
+            );
             inp.head = w.head;
             inp.rho = airDensityFactor(inp.temp, (inp.alt1 + inp.alt2) / 2);
             inp.climbWh = climbEnergyWh(inp.mass, inp.alt2 - inp.alt1);
@@ -1020,9 +1130,18 @@
             if (r.error) renderError(r.error);
             else render(r);
           }
-          function bar(v, f, txt, hi) {
+          // pressed: undefined = nur Anzeige; true/false = wählbar, als Button mit aria-pressed
+          function bar(v, f, txt, hi, pressed) {
+            var pick = pressed !== undefined;
             return (
-              '<div style="display:flex;align-items:center;gap:12px;margin:6px 0"><span style="flex:0 0 6.5em;font-size:15px">' +
+              (pick
+                ? '<button type="button" class="kbr-pick" data-v="' +
+                  v +
+                  '" aria-pressed="' +
+                  pressed +
+                  '">'
+                : '<div style="display:flex;align-items:center;gap:12px;margin:6px 0">') +
+              '<span style="flex:0 0 6.5em;font-size:15px">' +
               v +
               '\u00a0km/h</span><span style="flex:1;min-width:0"><span style="display:block;width:' +
               Math.max(14, f * 100).toFixed(1) +
@@ -1032,7 +1151,8 @@
               (hi ? "#202020" : "#FFFFFF") +
               ';border-radius:4px;padding:4px 8px;font-weight:600;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums">' +
               txt +
-              "</span></span></div>"
+              "</span></span>" +
+              (pick ? "</button>" : "</div>")
             );
           }
           // Eingaben im Browser speichern (nur auf diesem Gerät, nichts wird übertragen)
@@ -1073,6 +1193,18 @@
               });
             });
           });
+          // Tempo in der Zeitgrafik antippen: Ladeplan für dieses Tempo zeigen
+          $("kbr-bars").addEventListener("click", function (e) {
+            var btn = e.target.closest && e.target.closest("[data-v]");
+            if (!btn) return;
+            var v = +btn.getAttribute("data-v");
+            selV = v === lastBest ? null : v;
+            calc();
+            $("kbr-planbox").open = true;
+            // Neu gezeichnet: Fokus auf den gewählten Button zurücksetzen
+            var again = $("kbr-bars").querySelector('[data-v="' + v + '"]');
+            if (again) again.focus();
+          });
           $("kbr-reset").addEventListener("click", function () {
             ["kbr-bat", "kbr-v1", "kbr-c1", "kbr-v2", "kbr-c2"].forEach(
               function (i) {
@@ -1083,6 +1215,7 @@
             save();
           });
           $("kbr-resetall").addEventListener("click", function () {
+            selV = null;
             Object.keys(DEF).forEach(function (i) {
               setv(i, DEF[i]);
             });
@@ -1102,7 +1235,9 @@
           mit 14,4 kWh. Mit Wind gilt a + b · (v + w)², wobei w der
           Gegenwindanteil ist (negativ bei Rückenwind); Seitenwind bleibt
           unberücksichtigt, und schiebt der Rückenwind stärker als das Tempo,
-          zählt nur a. Das Verbrauchsprofil gilt für 20 °C auf Meereshöhe; bei
+          zählt nur a. Auf Wunsch wird Wind aus dem Wetterbericht (10 m Höhe)
+          mit dem logarithmischen Windprofil auf 1,2 m Fahrerhöhe umgerechnet
+          (offenes Gelände, Faktor 0,64). Das Verbrauchsprofil gilt für 20 °C auf Meereshöhe; bei
           anderer Temperatur oder Höhe ändert sich b mit der Luftdichte
           (b · p / 1013 hPa · 293 K / T, mit T in Kelvin und dem Luftdruck p
           der Standardatmosphäre auf der mittleren Höhe von Start und Ziel).
