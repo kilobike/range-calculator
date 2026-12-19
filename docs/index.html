@@ -207,6 +207,7 @@
           <div>
             <label for="kbr-pow">Ladeleistung</label
             ><select id="kbr-pow">
+              <option value="3300">3,3 kW</option>
               <option value="6400">6,4 kW</option>
               <option value="12000">12 kW</option>
               <option value="18000">18 kW</option>
@@ -239,6 +240,36 @@
               inputmode="decimal"
             /><span class="kbr-hint">nutzbare Kapazität, 4 bis 25 kWh</span>
           </div>
+        </div>
+        <div style="margin: -8px 0 24px">
+          <label
+            for="kbr-110"
+            style="
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              min-height: 44px;
+              margin: 0;
+            "
+            ><input
+              id="kbr-110"
+              type="checkbox"
+              style="
+                width: 22px;
+                height: 22px;
+                min-height: 0;
+                padding: 0;
+                margin: 0;
+                flex: none;
+                accent-color: #ffd015;
+              "
+            />
+            Fahrt mit 110 % Ladestand beginnen</label
+          >
+          <span class="kbr-hint"
+            >Für Motorräder mit einem Lademodus über die übliche 100-%-Grenze
+            hinaus. Unterwegs wird weiter nur bis 80 % geladen.</span
+          >
         </div>
         <div style="margin: -8px 0 24px">
           <label
@@ -410,7 +441,36 @@
               >Reichweite vom Start bis 10 % Rest</span
             >
           </div>
+          <div style="flex: 1 1 150px">
+            <span
+              id="kbr-e"
+              class="kb-num"
+              style="
+                display: block;
+                font-weight: 600;
+                font-size: 32px;
+                line-height: 1.1;
+                white-space: nowrap;
+                font-variant-numeric: tabular-nums;
+              "
+              >–</span
+            ><span style="font-size: 14px; color: #bdbdb8"
+              >Reiseschnitt inkl. Laden</span
+            >
+          </div>
         </div>
+        <details id="kbr-planbox">
+          <summary id="kbr-plansum">Ladeplan anzeigen</summary>
+          <div
+            id="kbr-plan"
+            style="
+              background: #121212;
+              border-radius: 8px;
+              padding: 16px;
+              margin: 12px 0 0;
+            "
+          ></div>
+        </details>
         <details id="kbr-planbox">
           <summary id="kbr-plansum">Ladeplan anzeigen</summary>
           <div
@@ -431,6 +491,9 @@
         <details id="kbr-rangebox" style="margin: 24px 0 0">
           <summary>Reichweite je Tempo anzeigen</summary>
           <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
+            Reichweite vom Startladestand bis 10 % Rest und Verbrauch, für deine
+            Akkugröße und dein Verbrauchsprofil. Das beste Tempo für die Strecke
+            in Gelb.
             Reichweite vom Startladestand bis 10 % Rest und Verbrauch, für deine
             Akkugröße und dein Verbrauchsprofil. Das beste Tempo für die Strecke
             in Gelb.
@@ -467,7 +530,17 @@
             "kbr-v2": "106",
             "kbr-c2": "120",
             "kbr-110": "0",
+            "kbr-110": "0",
           };
+          function val(i) {
+            var el = $(i);
+            return el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value;
+          }
+          function setv(i, x) {
+            var el = $(i);
+            if (el.type === "checkbox") el.checked = x === "1";
+            else el.value = x;
+          }
           function val(i) {
             var el = $(i);
             return el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value;
@@ -500,8 +573,11 @@
           }
           function calc() {
             var D = Math.min(2000, Math.max(10, num("kbr-dist") || 300)),
-              P = +$("kbr-pow").value,
+              P = +$("kbr-pow").value || 22000,
               ts = num("kbr-stop") / 60;
+            var E = Math.min(25, Math.max(4, num("kbr-bat") || 14.4)) * 1000,
+              S0 = $("kbr-110").checked ? 110 : 100,
+              U = ((S0 - 10) / 100) * E;
             var E = Math.min(25, Math.max(4, num("kbr-bat") || 14.4)) * 1000,
               S0 = $("kbr-110").checked ? 110 : 100,
               U = ((S0 - 10) / 100) * E;
@@ -521,11 +597,15 @@
                   : "Mit diesen Werten wäre der Grundverbrauch a negativ. Bitte die Verbrauchswerte prüfen.") +
                 "</span>";
               $("kbr-prof").open = true;
-              ["kbr-v", "kbr-t", "kbr-n", "kbr-r"].forEach(function (i) {
-                $(i).textContent = "–";
-              });
+              ["kbr-v", "kbr-t", "kbr-e", "kbr-n", "kbr-r"].forEach(
+                function (i) {
+                  $(i).textContent = "–";
+                },
+              );
               $("kbr-bars").innerHTML = "";
               $("kbr-range").innerHTML = "";
+              $("kbr-plan").innerHTML = "";
+              $("kbr-plansum").textContent = "Ladeplan anzeigen";
               $("kbr-plan").innerHTML = "";
               $("kbr-plansum").textContent = "Ladeplan anzeigen";
               return;
@@ -543,6 +623,7 @@
             }
             function trip(v) {
               var need = Math.max(0, D * c(v) - U),
+              var need = Math.max(0, D * c(v) - U),
                 n = need > 0 ? Math.ceil(need / (0.7 * E) - 1e-9) : 0;
               return { T: D / v + need / P + n * ts, n: n, v: v };
             }
@@ -559,7 +640,49 @@
             }
             $("kbr-v").textContent = best.v + "\u00a0km/h";
             $("kbr-t").textContent = hm(best.T);
+            $("kbr-e").textContent = de(D / best.T, 1) + "\u00a0km/h";
             $("kbr-n").textContent = String(best.n);
+            $("kbr-r").textContent = de(U / c(best.v)) + "\u00a0km";
+            // Ladeplan beim besten Tempo: unterwegs bis 80 %, der letzte Stopp nur so weit wie nötig
+            var cons = c(best.v),
+              rows = [],
+              km = U / cons,
+              rem = D * cons - U;
+            for (var k = 1; k <= best.n; k++) {
+              var e = Math.min(0.7 * E, rem);
+              rem -= e;
+              rows.push(
+                '<li style="display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 0;border-top:1px solid #3A3A38"><span style="flex:0 0 5.5em;font-weight:600">Stopp ' +
+                  k +
+                  '</span><span style="flex:1 1 8em">nach ' +
+                  de(Math.min(km, D)) +
+                  '\u00a0km</span><span class="kb-num" style="flex:1 1 8em;font-weight:600;color:#8FDDEF;font-variant-numeric:tabular-nums">10 → ' +
+                  de(10 + (e / E) * 100) +
+                  '\u00a0%</span><span style="flex:1 1 8em;color:#BDBDB8">' +
+                  de((e / P) * 60) +
+                  "\u00a0min laden</span></li>",
+              );
+              km += (0.7 * E) / cons;
+            }
+            var arr = best.n ? 10 : S0 - ((D * cons) / E) * 100;
+            $("kbr-plansum").textContent =
+              "Ladeplan bei " +
+              best.v +
+              "\u00a0km/h anzeigen · " +
+              (best.n
+                ? best.n + (best.n === 1 ? " Stopp" : " Stopps")
+                : "kein Stopp");
+            $("kbr-plan").innerHTML =
+              (best.n
+                ? '<ul style="list-style:none;margin:0;padding:0">' +
+                  rows.join("") +
+                  "</ul>"
+                : '<p style="margin:0;color:#BDBDB8">Kein Ladestopp nötig.</p>') +
+              '<p class="kb-num" style="margin:8px 0 0;padding-top:8px;border-top:1px solid #3A3A38;font-variant-numeric:tabular-nums">Ankunft mit <b style="color:#8FDDEF">' +
+              de(arr) +
+              "\u00a0%</b> Ladestand. Start mit " +
+              S0 +
+              "\u00a0%, unterwegs Laden bis höchstens 80 %.</p>";
             $("kbr-r").textContent = de(U / c(best.v)) + "\u00a0km";
             // Ladeplan beim besten Tempo: unterwegs bis 80 %, der letzte Stopp nur so weit wie nötig
             var cons = c(best.v),
@@ -635,8 +758,10 @@
               return x - y;
             });
             var rmax = U / c(rv[0]);
+            var rmax = U / c(rv[0]);
             $("kbr-range").innerHTML = rv
               .map(function (v) {
+                var R = U / c(v);
                 var R = U / c(v);
                 return bar(
                   v,
@@ -669,6 +794,7 @@
               var o = {};
               Object.keys(DEF).forEach(function (i) {
                 o[i] = val(i);
+                o[i] = val(i);
               });
               localStorage.setItem(KEY, JSON.stringify(o));
             } catch (e) {}
@@ -679,6 +805,9 @@
               if (!o) return;
               Object.keys(DEF).forEach(function (i) {
                 if (typeof o[i] !== "string") return;
+                var old = val(i);
+                setv(i, o[i]);
+                if (val(i) !== o[i]) setv(i, old);
                 var old = val(i);
                 setv(i, o[i]);
                 if (val(i) !== o[i]) setv(i, old);
@@ -698,6 +827,11 @@
                 calc();
                 save();
               });
+            ["input", "change"].forEach(function (ev) {
+              $(i).addEventListener(ev, function () {
+                calc();
+                save();
+              });
             });
           });
           $("kbr-reset").addEventListener("click", function () {
@@ -711,6 +845,7 @@
           });
           $("kbr-resetall").addEventListener("click", function () {
             Object.keys(DEF).forEach(function (i) {
+              setv(i, DEF[i]);
               setv(i, DEF[i]);
             });
             try {
