@@ -2,12 +2,18 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Alte Einbettungen zeigen auf die Startseite: direkt zum Rechner weiterleiten
+      if (location.search.indexOf("eingebettet") > -1)
+        location.replace("index-calculator.html" + location.search + location.hash);
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Reisetempo-Rechner für E-Motorräder</title>
+    <title>kilobike Werkzeuge</title>
     <meta
       name="description"
-      content="Welches Tempo bringt ein Elektromotorrad mit Ladestopps am schnellsten ans Ziel? Rechner für Strecke, Ladeleistung und Zeit pro Stopp, aus der Serie Reichweite und Laden auf kilobike.de."
+      content="Werkzeuge von kilobike.de für Touren mit dem Elektromotorrad: der Reisetempo-Rechner und die Route map."
     />
+    <meta name="theme-color" content="#202020" />
     <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
     <link
       rel="icon"
@@ -16,21 +22,24 @@
       type="image/png"
     />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#202020" />
-    <meta name="apple-mobile-web-app-title" content="Reichweite" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Kufam:wght@700&display=swap"
-      rel="stylesheet"
-    />
     <style>
+      @font-face {
+        font-family: Kufam;
+        src: url(fonts/Kufam.ttf) format("truetype");
+        font-weight: 400 900;
+      }
+      @font-face {
+        font-family: "DM Sans";
+        src: url(fonts/DMSans.ttf) format("truetype");
+        font-weight: 100 1000;
+      }
       :root {
         color-scheme: light dark;
         --bg: light-dark(#ffffff, #121212);
         --text: light-dark(#202020, #f7f7f5);
         --muted: light-dark(#4f4f4c, #bdbdb8);
+        --line: light-dark(#dcdcd8, #3a3a38);
+        --card: light-dark(#f7f7f5, #1a1a1a);
       }
       * {
         box-sizing: border-box;
@@ -45,10 +54,15 @@
           system-ui,
           sans-serif;
       }
+      header {
+        background: #202020;
+        color: #f7f7f5;
+        padding: 40px 16px;
+      }
+      header > div,
       main {
         max-width: 720px;
         margin: 0 auto;
-        padding: 40px 16px 56px;
       }
       h1 {
         font:
@@ -56,10 +70,11 @@
           "DM Sans",
           system-ui,
           sans-serif;
-        margin: 0 0 16px;
+        margin: 0 0 12px;
       }
-      p {
-        margin: 0 0 1em;
+      header p {
+        margin: 0;
+        color: #dcdcd8;
       }
       a {
         color: inherit;
@@ -67,1195 +82,102 @@
         text-decoration-thickness: 3px;
         text-underline-offset: 3px;
       }
-      .muted {
-        font-size: 14px;
-        color: var(--muted);
+      main {
+        padding: 32px 16px 56px;
       }
-      input:focus-visible,
-      select:focus-visible {
+      .apps {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 16px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--card);
+        text-decoration: none;
+        transition: border-color 0.15s;
+      }
+      .app:hover {
+        border-color: #ffd015;
+      }
+      .app:focus-visible {
         outline: 3px solid #ffd015;
         outline-offset: 2px;
       }
-      /* Im eingebetteten Modus nur die Karte zeigen */
-      .embed main {
-        padding: 0;
+      .app h2 {
+        font:
+          700 24px/1.2 Kufam,
+          "DM Sans",
+          system-ui,
+          sans-serif;
+        margin: 0 0 8px;
       }
-      .embed .page {
-        display: none;
+      .app p {
+        margin: 0 0 20px;
+        color: var(--muted);
+        font-size: 16px;
       }
-      .embed #kbr {
-        margin: 0 !important;
+      .go {
+        margin-top: auto;
+        font-weight: 600;
+        text-decoration: underline;
+        text-decoration-color: #ffd015;
+        text-decoration-thickness: 3px;
+        text-underline-offset: 3px;
+      }
+      .muted {
+        margin: 32px 0 0;
+        font-size: 14px;
+        color: var(--muted);
       }
     </style>
-    <script>
-      if (location.search.indexOf("eingebettet") > -1)
-        document.documentElement.className = "embed";
-    </script>
   </head>
   <body>
-    <main>
-      <div class="page">
-        <h1>Das beste Tempo für deine Strecke</h1>
+    <header>
+      <div>
+        <h1>kilobike Werkzeuge</h1>
         <p>
-          Welches Tempo bringt ein Elektromotorrad mit Ladestopps am schnellsten
-          ans Ziel? Voreingestellt sind ein 14,4-kWh-Akku und das
-          Verbrauchsprofil aus der Serie. Beides kannst du an dein Motorrad
-          anpassen. Die Herleitung steht in der Serie
-          <a href="https://kilobike.de/reichweite-teil-1/"
-            >Reichweite und Laden auf kilobike.de</a
-          >.
+          Für Touren mit dem Elektromotorrad. Alles läuft in deinem Browser,
+          nichts wird hochgeladen.
         </p>
       </div>
-      <div
-        id="kbr"
-        class="kb-chart"
-        style="
-          background: #202020;
-          color: #f7f7f5;
-          border-radius: 14px;
-          padding: 24px;
-          margin: 32px 0;
-        "
-      >
-        <style>
-          #kbr input,
-          #kbr select {
-            width: 100%;
-            min-height: 44px;
-            font:
-              16px "DM Sans",
-              system-ui,
-              sans-serif;
-            padding: 8px 12px;
-            border-radius: 8px;
-            border: 1px solid #4f4f4c;
-            background: #121212;
-            color: #f7f7f5;
-          }
-          #kbr input[type="range"] {
-            padding: 0;
-            border: 0;
-            background: none;
-            accent-color: #ffd015;
-          }
-          #kbr input:focus-visible,
-          #kbr select:focus-visible,
-          #kbr button:focus-visible,
-          #kbr summary:focus-visible {
-            outline: 3px solid #ffd015;
-            outline-offset: 2px;
-          }
-          #kbr label {
-            display: block;
-            font-weight: 600;
-            font-size: 15px;
-            margin-bottom: 8px;
-          }
-          #kbr .kbr-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 16px;
-            margin-bottom: 24px;
-          }
-          #kbr .kbr-row > div {
-            flex: 1 1 180px;
-            min-width: 0;
-          }
-          #kbr .kbr-hint {
-            display: block;
-            font-size: 14px;
-            color: #bdbdb8;
-            margin-top: 4px;
-          }
-          #kbr details {
-            border-top: 1px solid #3a3a38;
-            border-bottom: 1px solid #3a3a38;
-            padding: 12px 0;
-            margin: 0 0 24px;
-          }
-          /* Direkt aufeinanderfolgende Abschnitte teilen sich eine Linie */
-          #kbr details + details {
-            border-top: 0;
-            margin-top: -24px;
-          }
-          #kbr summary {
-            cursor: pointer;
-            font-weight: 600;
-            min-height: 44px;
-            display: flex;
-            align-items: center;
-          }
-          #kbr button {
-            min-height: 44px;
-            padding: 10px 20px;
-            border-radius: 8px;
-            border: 2px solid #f7f7f5;
-            background: transparent;
-            color: #f7f7f5;
-            font:
-              600 15px "DM Sans",
-              system-ui,
-              sans-serif;
-            cursor: pointer;
-          }
-          #kbr button.kbr-pick {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            width: 100%;
-            min-height: 44px;
-            margin: 2px 0;
-            padding: 4px 6px;
-            border: 2px solid transparent;
-            border-radius: 8px;
-            background: transparent;
-            text-align: left;
-            font-weight: 400;
-          }
-          #kbr button.kbr-pick:hover {
-            background: #2a2a28;
-          }
-          #kbr button.kbr-pick[aria-pressed="true"] {
-            border-color: #8fddef;
-            background: #121212;
-          }
-          #kbr .kbr-err {
-            color: #f28c18;
-            font-weight: 600;
-          }
-          #kbr .kbr-stats {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 16px 32px;
-            margin-bottom: 24px;
-          }
-          #kbr .kbr-stat {
-            flex: 1 1 150px;
-          }
-          #kbr .kbr-big {
-            display: block;
-            font-weight: 600;
-            font-size: 32px;
-            line-height: 1.1;
-            white-space: nowrap;
-            font-variant-numeric: tabular-nums;
-          }
-          #kbr .kbr-big.kbr-hi {
-            color: #ffd015;
-          }
-          #kbr .kbr-cap {
-            font-size: 14px;
-            color: #bdbdb8;
-          }
-        </style>
-        <p style="margin: 0 0 16px; font-size: 17px">
-          Strecke, Ladeleistung, Zeit pro Stopp und Akkugröße einstellen, auf
-          Wunsch auch den Wind. Der Rechner startet mit vollem Akku, lädt
-          unterwegs von 10 auf höchstens 80 % und sucht das beste Tempo zwischen
-          50 und 140 km/h.
-        </p>
-        <div class="kbr-row">
-          <div>
-            <label for="kbr-dist">Strecke in km</label
-            ><input
-              id="kbr-dist"
-              type="number"
-              min="10"
-              max="2000"
-              step="10"
-              value="300"
-            />
-          </div>
-          <div>
-            <label for="kbr-pow">Ladeleistung</label
-            ><select id="kbr-pow">
-              <option value="3300">3,3 kW</option>
-              <option value="6400">6,4 kW</option>
-              <option value="12000">12 kW</option>
-              <option value="18000">18 kW</option>
-              <option value="22000" selected>22 kW</option>
-            </select>
-          </div>
-        </div>
-        <div class="kbr-row">
-          <div>
-            <label for="kbr-stop"
-              >Zeit pro Stopp: <span id="kbr-stopv">10 min</span></label
-            ><input
-              id="kbr-stop"
-              type="range"
-              min="0"
-              max="30"
-              step="1"
-              value="10"
-            />
-          </div>
-          <div>
-            <label for="kbr-bat">Akkugröße in kWh</label
-            ><input
-              id="kbr-bat"
-              type="number"
-              min="4"
-              max="25"
-              step="0.1"
-              value="14.4"
-              inputmode="decimal"
-            /><span class="kbr-hint">nutzbare Kapazität, 4 bis 25 kWh</span>
-          </div>
-        </div>
-        <div style="margin: -8px 0 24px">
-          <label
-            for="kbr-110"
-            style="
-              display: flex;
-              align-items: center;
-              gap: 12px;
-              min-height: 44px;
-              margin: 0;
-            "
-            ><input
-              id="kbr-110"
-              type="checkbox"
-              style="
-                width: 22px;
-                height: 22px;
-                min-height: 0;
-                padding: 0;
-                margin: 0;
-                flex: none;
-                accent-color: #ffd015;
-              "
-            />
-            Fahrt mit 110 % Ladestand beginnen</label
-          >
-          <span class="kbr-hint"
-            >Für Motorräder mit einem Lademodus über die übliche 100-%-Grenze
-            hinaus. Unterwegs wird weiter nur bis 80 % geladen.</span
-          >
-        </div>
-        <details id="kbr-prof">
-          <summary>Verbrauchsprofil anpassen</summary>
-          <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
-            Zwei Verbrauchswerte bei zwei Geschwindigkeiten genügen, zum
-            Beispiel aus der Motorrad-App oder aus Herstellerangaben (Verbrauch
-            = Akkugröße / Reichweite). Daraus berechnet der Rechner den
-            Grundverbrauch a und den Luftwiderstandsanteil b.
-          </p>
-          <div class="kbr-row">
-            <div>
-              <label for="kbr-v1">Langsam: Tempo in km/h</label
-              ><input
-                id="kbr-v1"
-                type="number"
-                min="10"
-                max="150"
-                step="1"
-                value="30"
-              />
-            </div>
-            <div>
-              <label for="kbr-c1">Verbrauch in Wh/km</label
-              ><input
-                id="kbr-c1"
-                type="number"
-                min="10"
-                max="400"
-                step="0.1"
-                value="57.6"
-                inputmode="decimal"
-              />
-            </div>
-          </div>
-          <div class="kbr-row">
-            <div>
-              <label for="kbr-v2">Schnell: Tempo in km/h</label
-              ><input
-                id="kbr-v2"
-                type="number"
-                min="10"
-                max="200"
-                step="1"
-                value="106"
-              />
-            </div>
-            <div>
-              <label for="kbr-c2">Verbrauch in Wh/km</label
-              ><input
-                id="kbr-c2"
-                type="number"
-                min="10"
-                max="400"
-                step="0.1"
-                value="120"
-                inputmode="decimal"
-              />
-            </div>
-          </div>
-          <p
-            id="kbr-ab"
-            class="kb-num"
-            style="
-              margin: 0 0 16px;
-              font-size: 15px;
-              font-variant-numeric: tabular-nums;
-            "
-          ></p>
-          <button type="button" id="kbr-reset">Standardwerte</button>
-        </details>
-        <details id="kbr-env">
-          <summary id="kbr-envsum">Umgebung (optional)</summary>
-          <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
-            Ohne Angaben rechnet der Rechner bei Windstille, 20 °C und auf
-            Meereshöhe, ohne Höhenunterschied. Mit Wind
-            zählt der Anteil, der von vorn oder hinten kommt: Gegenwind erhöht
-            den Verbrauch, Rückenwind senkt ihn. Alle Werte gelten für die ganze
-            Strecke.
-          </p>
-          <div class="kbr-row">
-            <div>
-              <label for="kbr-dir">Fahrtrichtung</label
-              ><select id="kbr-dir">
-                <option value="0" selected>Norden (N)</option>
-                <option value="45">Nordosten (NO)</option>
-                <option value="90">Osten (O)</option>
-                <option value="135">Südosten (SO)</option>
-                <option value="180">Süden (S)</option>
-                <option value="225">Südwesten (SW)</option>
-                <option value="270">Westen (W)</option>
-                <option value="315">Nordwesten (NW)</option>
-              </select
-              ><span class="kbr-hint">grobe Richtung vom Start zum Ziel</span>
-            </div>
-            <div>
-              <label for="kbr-ws">Windgeschwindigkeit in km/h</label
-              ><input
-                id="kbr-ws"
-                type="number"
-                min="0"
-                max="80"
-                step="1"
-                value="0"
-                inputmode="decimal"
-              /><span class="kbr-hint">0 bis 80 km/h, 1 m/s = 3,6 km/h</span>
-            </div>
-          </div>
-          <div class="kbr-row">
-            <div>
-              <label for="kbr-wdir">Wind kommt aus</label
-              ><select id="kbr-wdir">
-                <option value="0" selected>Norden (N)</option>
-                <option value="45">Nordosten (NO)</option>
-                <option value="90">Osten (O)</option>
-                <option value="135">Südosten (SO)</option>
-                <option value="180">Süden (S)</option>
-                <option value="225">Südwesten (SW)</option>
-                <option value="270">Westen (W)</option>
-                <option value="315">Nordwesten (NW)</option>
-              </select
-              ><span class="kbr-hint"
-                >wie im Wetterbericht: die Richtung, aus der der Wind weht</span
-              >
-            </div>
-          </div>
-          <div style="margin: -8px 0 24px">
-            <label
-              for="kbr-wh"
-              style="
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                min-height: 44px;
-                margin: 0;
-              "
-              ><input
-                id="kbr-wh"
-                type="checkbox"
-                style="
-                  width: 22px;
-                  height: 22px;
-                  min-height: 0;
-                  padding: 0;
-                  margin: 0;
-                  flex: none;
-                  accent-color: #ffd015;
-                "
-              />
-              Wind aus dem Wetterbericht auf Fahrerhöhe umrechnen</label
-            >
-            <span class="kbr-hint"
-              >Wetterdienste messen den Wind in 10 m Höhe. Auf Fahrerhöhe ist er
-              im offenen Gelände nur knapp zwei Drittel so stark, zwischen
-              Bäumen oder Häusern noch schwächer.</span
-            >
-          </div>
-          <p
-            id="kbr-windinfo"
-            class="kb-num"
-            style="
-              margin: 0 0 24px;
-              font-size: 15px;
-              font-variant-numeric: tabular-nums;
-            "
-          ></p>
-          <div class="kbr-row">
-            <div>
-              <label for="kbr-temp">Lufttemperatur in °C</label
-              ><input
-                id="kbr-temp"
-                type="number"
-                min="-20"
-                max="45"
-                step="1"
-                value="20"
-                inputmode="decimal"
-              /><span class="kbr-hint"
-                >−20 bis 45 °C. Kalte Luft ist dichter und bremst stärker.</span
-              >
-            </div>
-            <div>
-              <label for="kbr-loss">Kapazitätsverlust bei dieser Temperatur in %</label
-              ><input
-                id="kbr-loss"
-                type="number"
-                min="0"
-                max="50"
-                step="1"
-                value="0"
-                inputmode="decimal"
-              /><span class="kbr-hint"
-                >0 bis 50 %, falls du weißt, wie viel weniger dein Akku bei
-                Kälte hergibt, zum Beispiel aus der Motorrad-App</span
-              >
-            </div>
-          </div>
-          <div class="kbr-row">
-            <div>
-              <label for="kbr-alt1">Starthöhe in m</label
-              ><input
-                id="kbr-alt1"
-                type="number"
-                min="-100"
-                max="4000"
-                step="10"
-                value="0"
-                inputmode="decimal"
-              />
-            </div>
-            <div>
-              <label for="kbr-alt2">Zielhöhe in m</label
-              ><input
-                id="kbr-alt2"
-                type="number"
-                min="-100"
-                max="4000"
-                step="10"
-                value="0"
-                inputmode="decimal"
-              />
-            </div>
-          </div>
-          <p
-            style="margin: -16px 0 24px; font-size: 14px; color: #bdbdb8"
-          >
-            Höhe über dem Meer, −100 bis 4000 m. Die mittlere Höhe bestimmt die
-            Luftdichte: oben ist die Luft dünner und bremst weniger. Der
-            Höhenunterschied von Start zu Ziel kostet bergauf Energie und bringt
-            bergab einen Teil zurück, verteilt auf die ganze Strecke.
-          </p>
-          <div class="kbr-row">
-            <div>
-              <label for="kbr-mass">Gesamtgewicht in kg</label
-              ><input
-                id="kbr-mass"
-                type="number"
-                min="100"
-                max="600"
-                step="5"
-                value="300"
-                inputmode="decimal"
-              /><span class="kbr-hint"
-                >Motorrad, Fahrer, Ausrüstung und Gepäck, 100 bis 600 kg. Zählt
-                nur, wenn Start und Ziel unterschiedlich hoch liegen.</span
-              >
-            </div>
-          </div>
-          <p
-            id="kbr-airinfo"
-            class="kb-num"
-            style="
-              margin: 0 0 8px;
-              font-size: 15px;
-              font-variant-numeric: tabular-nums;
-            "
-          ></p>
-          <p
-            id="kbr-gradeinfo"
-            class="kb-num"
-            style="
-              margin: 0;
-              font-size: 15px;
-              font-variant-numeric: tabular-nums;
-            "
-          ></p>
-        </details>
-        <div class="kbr-stats">
-          <div class="kbr-stat">
-            <span id="kbr-v" class="kb-num kbr-big kbr-hi">–</span
-            ><span class="kbr-cap">bestes Tempo</span>
-          </div>
-          <div class="kbr-stat">
-            <span id="kbr-t" class="kb-num kbr-big">–</span
-            ><span class="kbr-cap">Gesamtzeit</span>
-          </div>
-          <div class="kbr-stat">
-            <span id="kbr-n" class="kb-num kbr-big">–</span
-            ><span class="kbr-cap">Ladestopps</span>
-          </div>
-          <div class="kbr-stat">
-            <span id="kbr-r" class="kb-num kbr-big">–</span
-            ><span class="kbr-cap">Reichweite vom Start bis 10 % Rest</span>
-          </div>
-          <div class="kbr-stat">
-            <span id="kbr-e" class="kb-num kbr-big">–</span
-            ><span class="kbr-cap">Reiseschnitt inkl. Laden</span>
-          </div>
-        </div>
-        <details id="kbr-planbox">
-          <summary id="kbr-plansum">Ladeplan anzeigen</summary>
-          <div
-            id="kbr-plan"
-            style="
-              background: #121212;
-              border-radius: 8px;
-              padding: 16px;
-              margin: 12px 0 0;
-            "
-          ></div>
-        </details>
-        <div id="kbr-bars"></div>
-        <p style="margin: 16px 0 0; font-size: 14px; color: #bdbdb8">
-          Gesamtzeit bei verschiedenen Tempi, das beste in Gelb. Bei Gleichstand
-          gewinnt die Variante mit weniger Stopps. Tippe ein Tempo an, um seinen
-          Ladeplan zu sehen.
-        </p>
-        <details id="kbr-rangebox" style="margin: 24px 0 0">
-          <summary>Reichweite je Tempo anzeigen</summary>
-          <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
-            Reichweite vom Startladestand bis 10 % Rest und Verbrauch, für deine
-            Akkugröße, dein Verbrauchsprofil und den Wind. Das beste Tempo für
-            die Strecke in Gelb.
-          </p>
-          <div id="kbr-range"></div>
-        </details>
-        <div
-          style="
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 12px 16px;
-            margin-top: 24px;
-          "
-        >
-          <button type="button" id="kbr-resetall">
-            Alle Eingaben zurücksetzen
-          </button>
-          <span class="kbr-cap"
-            >Deine Eingaben werden nur in diesem Browser gespeichert und beim
-            nächsten Besuch wieder geladen.</span
-          >
-        </div>
-      </div>
-      <script>
-        (function () {
-          var DEF = {
-            "kbr-dist": "300",
-            "kbr-pow": "22000",
-            "kbr-stop": "10",
-            "kbr-bat": "14.4",
-            "kbr-v1": "30",
-            "kbr-c1": "57.6",
-            "kbr-v2": "106",
-            "kbr-c2": "120",
-            "kbr-110": "0",
-            "kbr-dir": "0",
-            "kbr-ws": "0",
-            "kbr-wdir": "0",
-            "kbr-temp": "20",
-            "kbr-loss": "0",
-            "kbr-alt1": "0",
-            "kbr-alt2": "0",
-            "kbr-mass": "300",
-            "kbr-wh": "0",
-          };
-          function val(i) {
-            var el = $(i);
-            return el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value;
-          }
-          function setv(i, x) {
-            var el = $(i);
-            if (el.type === "checkbox") el.checked = x === "1";
-            else el.value = x;
-          }
-          function $(i) {
-            return document.getElementById(i);
-          }
-          function num(i) {
-            return parseFloat(String($(i).value).replace(",", "."));
-          }
-          function de(x, d) {
-            return x.toLocaleString("de-DE", {
-              minimumFractionDigits: d || 0,
-              maximumFractionDigits: d || 0,
-            });
-          }
-          function hm(h) {
-            var m = Math.round(h * 60);
-            return (
-              Math.floor(m / 60) +
-              "\u00a0h " +
-              String(m % 60).padStart(2, "0") +
-              "\u00a0min"
-            );
-          }
-          // ---- Modell: reine Rechnung, ohne Zugriff auf die Seite ----
-          // Verbrauch c(v) = a + b·v² in Wh/km, Energie in Wh, Zeit in h.
-          var V_MIN = 50,
-            V_MAX = 140,
-            TIE = 1 / 120; // 30 s: so knapp gilt als Gleichstand
-          // Wind zerlegen: head > 0 ist Gegenwind, < 0 Rückenwind; cross ist der Seitenwind.
-          // W in km/h, Richtungen in Grad (0 = Norden), windFrom wie im Wetterbericht.
-          function windComponents(W, travelDeg, windFromDeg) {
-            if (!(W > 0)) return { head: 0, cross: 0 };
-            var d = ((windFromDeg - travelDeg) * Math.PI) / 180,
-              head = W * Math.cos(d),
-              cross = W * Math.sin(d);
-            // Rundungsrest von cos(90°) usw. entfernen
-            return {
-              head: Math.abs(head) < 1e-9 ? 0 : head,
-              cross: Math.abs(cross) < 1e-9 ? 0 : Math.abs(cross),
-            };
-          }
-          // Wind aus 10 m Messhöhe auf Fahrerhöhe umrechnen: logarithmisches Windprofil
-          // u(z) = u10 · ln(z / z0) / ln(10 m / z0), offenes Gelände z0 = 0,03 m, Fahrer etwa 1,2 m.
-          var WIND_Z_MEAS = 10,
-            WIND_Z_RIDER = 1.2,
-            WIND_Z0 = 0.03,
-            WIND_HEIGHT_FACTOR =
-              Math.log(WIND_Z_RIDER / WIND_Z0) / Math.log(WIND_Z_MEAS / WIND_Z0); // ≈ 0,64
-          // Luftdichte relativ zu den Bedingungen, unter denen das Profil gilt: 20 °C auf Meereshöhe.
-          // ρ = p / (R·T); p aus der Höhe nach der Standardatmosphäre (Wetterschwankungen bleiben außen vor).
-          var T_REF = 20,
-            ALT_REF = 0,
-            P0 = 1013.25; // hPa auf Meereshöhe
-          function pressureAt(altM) {
-            return P0 * Math.pow(1 - 2.25577e-5 * altM, 5.25588);
-          }
-          function airDensityFactor(tempC, altM) {
-            return (
-              (pressureAt(altM) / pressureAt(ALT_REF)) *
-              ((273.15 + T_REF) / (273.15 + tempC))
-            );
-          }
-          // Energie aus dem Akku für den Höhenunterschied dh (m) bei Masse massKg, in Wh.
-          // Bergauf durch den Antriebswirkungsgrad, bergab nur dieser Anteil zurück (vorsichtig gerechnet).
-          var G = 9.81,
-            ETA_DRIVE = 0.85;
-          function climbEnergyWh(massKg, dh) {
-            var pot = (massKg * G * dh) / 3600; // J → Wh
-            return dh > 0 ? pot / ETA_DRIVE : pot * ETA_DRIVE;
-          }
-          // a und b aus zwei Messpunkten (v1, c1) und (v2, c2), gemessen bei Windstille
-          function fit(v1, c1, v2, c2) {
-            if (!(v1 > 0 && v2 > 0 && c1 > 0 && c2 > 0 && v2 > v1 && c2 > c1))
-              return { error: "order" };
-            var b = (c2 - c1) / (v2 * v2 - v1 * v1),
-              a = c1 - b * v1 * v1;
-            if (a <= 0) return { error: "negative-a" };
-            return { a: a, b: b };
-          }
-          // inp: D km, P W, ts h pro Stopp, E Wh, S0 % Startladestand, v1/c1/v2/c2 Profil,
-          //      head km/h Gegenwindanteil (0 = Windstille),
-          //      rho Luftdichte relativ zu 20 °C auf Meereshöhe (1 = Profil), loss % Kapazitätsverlust (0 = keiner),
-          //      climbWh Energie für den Höhenunterschied der ganzen Strecke (0 = eben)
-          function solve(inp) {
-            var f = fit(inp.v1, inp.c1, inp.v2, inp.c2);
-            if (f.error) return f;
-            var a = f.a,
-              b = f.b * (inp.rho || 1),
-              D = inp.D,
-              E = inp.E * (1 - (inp.loss || 0) / 100), // bei dieser Temperatur nutzbar
-              U = ((inp.S0 - 10) / 100) * E, // nutzbar bis 10 % Rest
-              LEG = 0.7 * E; // ein Stopp lädt 10 → 80 %
-            var head = inp.head || 0,
-              grade = (inp.climbWh || 0) / D; // Wh/km, gleichmäßig verteilt
-            // Luftwiderstand hängt an der Anströmung v + head; schiebt der Wind stärker, bleibt a.
-            // Bergab kann der Verbrauch nicht unter 1 Wh/km fallen (kein Nettogewinn über die Strecke).
-            function c(v) {
-              var va = v + head,
-                x = a + grade + (va > 0 ? b * va * va : 0);
-              return grade < 0 ? Math.max(1, x) : x;
-            }
-            function trip(v) {
-              var need = Math.max(0, D * c(v) - U),
-                n = need > 0 ? Math.ceil(need / LEG - 1e-9) : 0;
-              return { v: v, n: n, T: D / v + need / inp.P + n * inp.ts };
-            }
-            // Schnellstes Tempo; bei Gleichstand gewinnt die Variante mit weniger Stopps
-            var best = null;
-            for (var v = V_MIN; v <= V_MAX; v++) {
-              var r = trip(v);
-              if (
-                !best ||
-                r.T < best.T - TIE ||
-                (r.T < best.T + TIE && r.n < best.n) ||
-                (r.n === best.n && r.T < best.T)
-              )
-                best = r;
-            }
-            // Ladeplan für ein Tempo: unterwegs bis 80 %, der letzte Stopp nur so weit wie nötig
-            function plan(t) {
-              var cons = c(t.v),
-                km = U / cons,
-                rem = D * cons - U,
-                stops = [];
-              for (var k = 1; k <= t.n; k++) {
-                var e = Math.min(LEG, rem);
-                rem -= e;
-                stops.push({
-                  km: Math.min(km, D),
-                  toPct: 10 + (e / E) * 100,
-                  min: (e / inp.P) * 60,
-                });
-                km += LEG / cons;
-              }
-              t.stops = stops;
-              t.arrPct = t.n ? 10 : inp.S0 - ((D * cons) / E) * 100;
-              return t;
-            }
-            // Vergleichstempi, das beste immer dabei
-            function withBest(list) {
-              return list
-                .filter(function (v) {
-                  return v !== best.v;
-                })
-                .concat(best.v)
-                .sort(function (x, y) {
-                  return x - y;
-                });
-            }
-            return {
-              a: a,
-              b: b,
-              D: D,
-              S0: inp.S0,
-              range100: inp.E / (a + f.b * 1e4), // Profilwert: ohne Wind, 20 °C, Meereshöhe, voller Akku
-              best: best,
-              rangeBest: U / c(best.v),
-              // Vergleichstempi mit eigenem Ladeplan; das beste ist immer dabei
-              trips: withBest([70, 80, 90, 100, 110, 120, 130])
-                .map(trip)
-                .map(plan),
-              ranges: withBest([
-                30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140,
-              ]).map(function (v) {
-                return { v: v, R: U / c(v), c: c(v) };
-              }),
-            };
-          }
-
-          // ---- Seite: Eingaben lesen, Ergebnis anzeigen ----
-          var STATS = ["kbr-v", "kbr-t", "kbr-e", "kbr-n", "kbr-r"];
-          function readInputs() {
-            return {
-              D: Math.min(2000, Math.max(10, num("kbr-dist") || 300)),
-              P: +$("kbr-pow").value || 22000,
-              ts: num("kbr-stop") / 60,
-              E: Math.min(25, Math.max(4, num("kbr-bat") || 14.4)) * 1000,
-              S0: $("kbr-110").checked ? 110 : 100,
-              v1: num("kbr-v1"),
-              c1: num("kbr-c1"),
-              v2: num("kbr-v2"),
-              c2: num("kbr-c2"),
-              W: Math.min(80, Math.max(0, num("kbr-ws") || 0)),
-              dir: +$("kbr-dir").value || 0,
-              wdir: +$("kbr-wdir").value || 0,
-              windHeight: $("kbr-wh").checked,
-              temp: clampOr(num("kbr-temp"), -20, 45, T_REF), // 0 °C ist gültig, daher kein ||
-              loss: clampOr(num("kbr-loss"), 0, 50, 0),
-              alt1: clampOr(num("kbr-alt1"), -100, 4000, ALT_REF),
-              alt2: clampOr(num("kbr-alt2"), -100, 4000, ALT_REF),
-              mass: clampOr(num("kbr-mass"), 100, 600, 300),
-            };
-          }
-          function clampOr(x, lo, hi, dflt) {
-            return isNaN(x) ? dflt : Math.min(hi, Math.max(lo, x));
-          }
-          function stopsText(n) {
-            return n + (n === 1 ? " Stopp" : " Stopps");
-          }
-          function renderError(code) {
-            $("kbr-ab").innerHTML =
-              '<span class="kbr-err">' +
-              (code === "order"
-                ? "Das schnelle Tempo muss höher sein als das langsame, und sein Verbrauch auch."
-                : "Mit diesen Werten wäre der Grundverbrauch a negativ. Bitte die Verbrauchswerte prüfen.") +
-              "</span>";
-            $("kbr-prof").open = true;
-            STATS.forEach(function (i) {
-              $(i).textContent = "–";
-            });
-            $("kbr-bars").innerHTML = "";
-            $("kbr-range").innerHTML = "";
-            $("kbr-plan").innerHTML = "";
-            $("kbr-plansum").textContent = "Ladeplan anzeigen";
-          }
-          // Gewähltes Tempo für den Ladeplan; null = immer das beste
-          var selV = null,
-            lastBest = null;
-          function render(r) {
-            var best = r.best;
-            lastBest = best.v;
-            var sel =
-              r.trips.filter(function (t) {
-                return t.v === selV;
-              })[0] ||
-              r.trips.filter(function (t) {
-                return t.v === best.v;
-              })[0];
-            if (sel.v === best.v) selV = null;
-            $("kbr-ab").textContent =
-              "a = " +
-              de(r.a, 1) +
-              " Wh/km · b = " +
-              de(r.b, 5) +
-              " · Reichweite bei 100 km/h: " +
-              de(r.range100) +
-              " km";
-            $("kbr-v").textContent = best.v + "\u00a0km/h";
-            $("kbr-t").textContent = hm(best.T);
-            $("kbr-e").textContent = de(r.D / best.T, 1) + "\u00a0km/h";
-            $("kbr-n").textContent = String(best.n);
-            $("kbr-r").textContent = de(r.rangeBest) + "\u00a0km";
-
-            $("kbr-plansum").textContent =
-              "Ladeplan bei " +
-              sel.v +
-              "\u00a0km/h" +
-              (sel.v === best.v ? "" : " (gewählt)") +
-              " anzeigen · " +
-              (sel.n ? stopsText(sel.n) : "kein Stopp");
-            var dT = Math.round((sel.T - best.T) * 60),
-              note =
-                sel.v === best.v
-                  ? ""
-                  : '<p style="margin:0 0 8px;color:#BDBDB8">Gewählt: ' +
-                    sel.v +
-                    "\u00a0km/h, Gesamtzeit " +
-                    hm(sel.T) +
-                    ", " +
-                    (dT > 0
-                      ? dT + "\u00a0min langsamer als"
-                      : "gleich schnell wie") +
-                    " das beste Tempo (" +
-                    best.v +
-                    "\u00a0km/h).</p>";
-            var rows = sel.stops.map(function (s, idx) {
-              return (
-                '<li style="display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 0;border-top:1px solid #3A3A38"><span style="flex:0 0 5.5em;font-weight:600">Stopp ' +
-                (idx + 1) +
-                '</span><span style="flex:1 1 8em">nach ' +
-                de(s.km) +
-                '\u00a0km</span><span class="kb-num" style="flex:1 1 8em;font-weight:600;color:#8FDDEF;font-variant-numeric:tabular-nums">10 → ' +
-                de(s.toPct) +
-                '\u00a0%</span><span style="flex:1 1 8em;color:#BDBDB8">' +
-                de(s.min) +
-                "\u00a0min laden</span></li>"
-              );
-            });
-            $("kbr-plan").innerHTML =
-              note +
-              (sel.n
-                ? '<ul style="list-style:none;margin:0;padding:0">' +
-                  rows.join("") +
-                  "</ul>"
-                : '<p style="margin:0;color:#BDBDB8">Kein Ladestopp nötig.</p>') +
-              '<p class="kb-num" style="margin:8px 0 0;padding-top:8px;border-top:1px solid #3A3A38;font-variant-numeric:tabular-nums">Ankunft mit <b style="color:#8FDDEF">' +
-              de(sel.arrPct) +
-              "\u00a0%</b> Ladestand. Start mit " +
-              r.S0 +
-              "\u00a0%, unterwegs Laden bis höchstens 80 %.</p>";
-
-            var tmax = Math.max.apply(
-              null,
-              r.trips.map(function (t) {
-                return t.T;
-              }),
-            );
-            $("kbr-bars").innerHTML = r.trips
-              .map(function (t) {
-                return bar(
-                  t.v,
-                  t.T / tmax,
-                  hm(t.T) + " · " + stopsText(t.n),
-                  t.v === best.v,
-                  t.v === sel.v,
-                );
-              })
-              .join("");
-
-            var rmax = Math.max.apply(
-              null,
-              r.ranges.map(function (x) {
-                return x.R;
-              }),
-            );
-            $("kbr-range").innerHTML = r.ranges
-              .map(function (x) {
-                return bar(
-                  x.v,
-                  x.R / rmax,
-                  de(x.R) + "\u00a0km · " + de(x.c) + "\u00a0Wh/km",
-                  x.v === best.v,
-                );
-              })
-              .join("");
-          }
-          function renderWind(w, inp) {
-            var h = Math.round(Math.abs(w.head)),
-              x = Math.round(w.cross),
-              main =
-                h === 0
-                  ? "kein Gegen- oder Rückenwind"
-                  : (w.head > 0 ? "Gegenwind " : "Rückenwind ") +
-                    h +
-                    "\u00a0km/h";
-            if (h === 0 && x === 0) {
-              $("kbr-windinfo").textContent = "Windstille: Es wird ohne Wind gerechnet.";
-              return null;
-            }
-            $("kbr-windinfo").textContent =
-              "Auf deiner Fahrtrichtung: " +
-              main +
-              (x > 0
-                ? " · Seitenwind " + x + "\u00a0km/h (nicht berücksichtigt)"
-                : "") +
-              (inp.windHeight
-                ? " · umgerechnet aus " +
-                  de(inp.W) +
-                  "\u00a0km/h in 10\u00a0m Höhe (Faktor " +
-                  de(WIND_HEIGHT_FACTOR, 2) +
-                  ")"
-                : "");
-            return main;
-          }
-          function renderAir(inp) {
-            var alt = (inp.alt1 + inp.alt2) / 2,
-              d = Math.round((airDensityFactor(inp.temp, alt) - 1) * 100),
-              parts = [];
-            parts.push(
-              d === 0
-                ? "Luftdichte wie bei 20\u00a0°C auf Meereshöhe"
-                : "Luft " +
-                    Math.abs(d) +
-                    "\u00a0% " +
-                    (d > 0 ? "dichter" : "dünner") +
-                    " als bei 20\u00a0°C auf Meereshöhe",
-            );
-            if (alt !== ALT_REF)
-              parts.push(
-                "Luftdruck auf ⌀\u00a0" +
-                  de(alt) +
-                  "\u00a0m: " +
-                  de(pressureAt(alt)) +
-                  "\u00a0hPa",
-              );
-            if (inp.loss > 0)
-              parts.push(
-                "nutzbar " +
-                  de((inp.E * (1 - inp.loss / 100)) / 1000, 1) +
-                  "\u00a0kWh statt " +
-                  de(inp.E / 1000, 1) +
-                  "\u00a0kWh",
-              );
-            $("kbr-airinfo").textContent = parts.join(" · ");
-            var sum = [];
-            if (inp.temp !== T_REF) sum.push(de(inp.temp) + "\u00a0°C");
-            if (inp.alt1 !== ALT_REF || inp.alt2 !== ALT_REF)
-              sum.push(de(inp.alt1) + " → " + de(inp.alt2) + "\u00a0m");
-            if (inp.loss > 0) sum.push("Akku −" + de(inp.loss) + "\u00a0%");
-            return sum.length ? sum.join(", ") : null;
-          }
-          function renderGrade(inp) {
-            var dh = inp.alt2 - inp.alt1;
-            if (dh === 0) {
-              $("kbr-gradeinfo").textContent =
-                "Start und Ziel gleich hoch: kein Höhenunterschied.";
-              return;
-            }
-            $("kbr-gradeinfo").textContent =
-              "Höhenunterschied " +
-              (dh > 0 ? "+" : "−") +
-              de(Math.abs(dh)) +
-              "\u00a0m, Ø " +
-              de((Math.abs(dh) / (inp.D * 1000)) * 100, 2) +
-              "\u00a0% " +
-              (dh > 0 ? "Steigung: +" : "Gefälle: ") +
-              de(Math.abs(inp.climbWh) / 1000, 2) +
-              "\u00a0kWh " +
-              (dh > 0 ? "zusätzlich" : "gespart") +
-              " bei " +
-              de(inp.mass) +
-              "\u00a0kg";
-          }
-          function renderEnv(inp, w) {
-            renderGrade(inp);
-            var parts = [renderWind(w, inp), renderAir(inp)].filter(Boolean);
-            $("kbr-envsum").textContent = parts.length
-              ? "Umgebung · " + parts.join(" · ")
-              : "Umgebung (optional)";
-          }
-          function calc() {
-            var inp = readInputs();
-            $("kbr-stopv").textContent = Math.round(inp.ts * 60) + " min";
-            var w = windComponents(
-              inp.W * (inp.windHeight ? WIND_HEIGHT_FACTOR : 1),
-              inp.dir,
-              inp.wdir,
-            );
-            inp.head = w.head;
-            inp.rho = airDensityFactor(inp.temp, (inp.alt1 + inp.alt2) / 2);
-            inp.climbWh = climbEnergyWh(inp.mass, inp.alt2 - inp.alt1);
-            renderEnv(inp, w);
-            var r = solve(inp);
-            if (r.error) renderError(r.error);
-            else render(r);
-          }
-          // pressed: undefined = nur Anzeige; true/false = wählbar, als Button mit aria-pressed
-          function bar(v, f, txt, hi, pressed) {
-            var pick = pressed !== undefined;
-            return (
-              (pick
-                ? '<button type="button" class="kbr-pick" data-v="' +
-                  v +
-                  '" aria-pressed="' +
-                  pressed +
-                  '">'
-                : '<div style="display:flex;align-items:center;gap:12px;margin:6px 0">') +
-              '<span style="flex:0 0 6.5em;font-size:15px">' +
-              v +
-              '\u00a0km/h</span><span style="flex:1;min-width:0"><span style="display:block;width:' +
-              Math.max(14, f * 100).toFixed(1) +
-              "%;background:" +
-              (hi ? "#FFD015" : "#4F4F4C") +
-              ";color:" +
-              (hi ? "#202020" : "#FFFFFF") +
-              ';border-radius:4px;padding:4px 8px;font-weight:600;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums">' +
-              txt +
-              "</span></span>" +
-              (pick ? "</button>" : "</div>")
-            );
-          }
-          // Eingaben im Browser speichern (nur auf diesem Gerät, nichts wird übertragen)
-          var KEY = "kilobike-rechner-v1";
-          function save() {
-            try {
-              var o = {};
-              Object.keys(DEF).forEach(function (i) {
-                o[i] = val(i);
-              });
-              localStorage.setItem(KEY, JSON.stringify(o));
-            } catch (e) {}
-          }
-          function load() {
-            try {
-              var o = JSON.parse(localStorage.getItem(KEY) || "null");
-              if (!o) return;
-              Object.keys(DEF).forEach(function (i) {
-                if (typeof o[i] !== "string") return;
-                var old = val(i);
-                setv(i, o[i]);
-                if (val(i) !== o[i]) setv(i, old);
-              });
-            } catch (e) {}
-          }
-          load();
-          if (
-            ["kbr-v1", "kbr-c1", "kbr-v2", "kbr-c2"].some(function (i) {
-              return $(i).value !== DEF[i];
-            })
-          )
-            $("kbr-prof").open = true;
-          Object.keys(DEF).forEach(function (i) {
-            ["input", "change"].forEach(function (ev) {
-              $(i).addEventListener(ev, function () {
-                calc();
-                save();
-              });
-            });
-          });
-          // Tempo in der Zeitgrafik antippen: Ladeplan für dieses Tempo zeigen
-          $("kbr-bars").addEventListener("click", function (e) {
-            var btn = e.target.closest && e.target.closest("[data-v]");
-            if (!btn) return;
-            var v = +btn.getAttribute("data-v");
-            selV = v === lastBest ? null : v;
-            calc();
-            $("kbr-planbox").open = true;
-            // Neu gezeichnet: Fokus auf den gewählten Button zurücksetzen
-            var again = $("kbr-bars").querySelector('[data-v="' + v + '"]');
-            if (again) again.focus();
-          });
-          $("kbr-reset").addEventListener("click", function () {
-            ["kbr-bat", "kbr-v1", "kbr-c1", "kbr-v2", "kbr-c2"].forEach(
-              function (i) {
-                $(i).value = DEF[i];
-              },
-            );
-            calc();
-            save();
-          });
-          $("kbr-resetall").addEventListener("click", function () {
-            selV = null;
-            Object.keys(DEF).forEach(function (i) {
-              setv(i, DEF[i]);
-            });
-            try {
-              localStorage.removeItem(KEY);
-            } catch (e) {}
-            calc();
-          });
-          calc();
-        })();
-      </script>
-
-      <div class="page">
-        <p class="muted">
-          Modell: Verbrauch = a + b · v². Voreingestellt sind a = 52,2 Wh/km und
-          b = 0,00604, kalibriert an 250 km in der Stadt und 120 km bei 106 km/h
-          mit 14,4 kWh. Mit Wind gilt a + b · (v + w)², wobei w der
-          Gegenwindanteil ist (negativ bei Rückenwind); Seitenwind bleibt
-          unberücksichtigt, und schiebt der Rückenwind stärker als das Tempo,
-          zählt nur a. Auf Wunsch wird Wind aus dem Wetterbericht (10 m Höhe)
-          mit dem logarithmischen Windprofil auf 1,2 m Fahrerhöhe umgerechnet
-          (offenes Gelände, Faktor 0,64). Das Verbrauchsprofil gilt für 20 °C auf Meereshöhe; bei
-          anderer Temperatur oder Höhe ändert sich b mit der Luftdichte
-          (b · p / 1013 hPa · 293 K / T, mit T in Kelvin und dem Luftdruck p
-          der Standardatmosphäre auf der mittleren Höhe von Start und Ziel).
-          Der Höhenunterschied Δh von Start zu Ziel kostet m · g · Δh, bergauf
-          geteilt durch 85 % Antriebswirkungsgrad, bergab mal 85 % zurück, und
-          wird gleichmäßig auf die Strecke verteilt; Auf und Ab unterwegs zählt
-          nicht, nur die Differenz. Wie stark Kälte den Akku schwächt, hängt
-          vom Motorrad ab und wird nur berücksichtigt, wenn du einen
-          Kapazitätsverlust angibst. Annahmen: 10 % Reserve, Laden bis 80 % mit
-          voller Leistung, auch bei Kälte. Ladeverluste sind nicht
-          berücksichtigt.
-        </p>
-        <p class="muted">
-          <a href="https://kilobike.de/reichweite-teil-3/"
-            >Zurück zu Teil 3 auf kilobike.de</a
-          >
-        </p>
-      </div>
+    </header>
+    <main>
+      <ul class="apps">
+        <li>
+          <a class="app" href="index-calculator.html">
+            <h2>Reisetempo-Rechner</h2>
+            <p>
+              Welches Tempo bringt dein E-Motorrad mit Ladestopps am
+              schnellsten ans Ziel? Mit Ladeplan, Wind, Temperatur und Steigung.
+            </p>
+            <span class="go">Rechner öffnen</span>
+          </a>
+        </li>
+        <li>
+          <a class="app" href="index-route.html" lang="en">
+            <h2>Route map</h2>
+            <p lang="de">
+              Aus einem GPX-Track wird eine Routenkarte im kilobike-Stil, als
+              PNG oder SVG für Blog und Social Media.
+            </p>
+            <span class="go" lang="de">Karte erstellen</span>
+          </a>
+        </li>
+      </ul>
+      <p class="muted">
+        Die Herleitung zum Rechner steht in der Serie
+        <a href="https://kilobike.de/reichweite-teil-1/"
+          >Reichweite und Laden auf kilobike.de</a
+        >.
+      </p>
     </main>
   </body>
 </html>
