@@ -173,6 +173,11 @@
             padding: 12px 0;
             margin: 0 0 24px;
           }
+          /* Direkt aufeinanderfolgende Abschnitte teilen sich eine Linie */
+          #kbr details + details {
+            border-top: 0;
+            margin-top: -24px;
+          }
           #kbr summary {
             cursor: pointer;
             font-weight: 600;
@@ -223,9 +228,10 @@
           }
         </style>
         <p style="margin: 0 0 16px; font-size: 17px">
-          Strecke, Ladeleistung, Zeit pro Stopp und Akkugröße einstellen. Der
-          Rechner startet mit vollem Akku, lädt unterwegs von 10 auf höchstens
-          80 % und sucht das beste Tempo zwischen 50 und 140 km/h.
+          Strecke, Ladeleistung, Zeit pro Stopp und Akkugröße einstellen, auf
+          Wunsch auch den Wind. Der Rechner startet mit vollem Akku, lädt
+          unterwegs von 10 auf höchstens 80 % und sucht das beste Tempo zwischen
+          50 und 140 km/h.
         </p>
         <div class="kbr-row">
           <div>
@@ -375,6 +381,70 @@
           ></p>
           <button type="button" id="kbr-reset">Standardwerte</button>
         </details>
+        <details id="kbr-env">
+          <summary id="kbr-envsum">Umgebung (optional)</summary>
+          <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
+            Ohne Angaben rechnet der Rechner bei Windstille. Mit Wind zählt der
+            Anteil, der von vorn oder hinten kommt: Gegenwind erhöht den
+            Verbrauch, Rückenwind senkt ihn. Wind und Richtung gelten für die
+            ganze Strecke.
+          </p>
+          <div class="kbr-row">
+            <div>
+              <label for="kbr-dir">Fahrtrichtung</label
+              ><select id="kbr-dir">
+                <option value="0" selected>Norden (N)</option>
+                <option value="45">Nordosten (NO)</option>
+                <option value="90">Osten (O)</option>
+                <option value="135">Südosten (SO)</option>
+                <option value="180">Süden (S)</option>
+                <option value="225">Südwesten (SW)</option>
+                <option value="270">Westen (W)</option>
+                <option value="315">Nordwesten (NW)</option>
+              </select
+              ><span class="kbr-hint">grobe Richtung vom Start zum Ziel</span>
+            </div>
+            <div>
+              <label for="kbr-ws">Windgeschwindigkeit in km/h</label
+              ><input
+                id="kbr-ws"
+                type="number"
+                min="0"
+                max="80"
+                step="1"
+                value="0"
+                inputmode="decimal"
+              /><span class="kbr-hint">0 bis 80 km/h, 1 m/s = 3,6 km/h</span>
+            </div>
+          </div>
+          <div class="kbr-row">
+            <div>
+              <label for="kbr-wdir">Wind kommt aus</label
+              ><select id="kbr-wdir">
+                <option value="0" selected>Norden (N)</option>
+                <option value="45">Nordosten (NO)</option>
+                <option value="90">Osten (O)</option>
+                <option value="135">Südosten (SO)</option>
+                <option value="180">Süden (S)</option>
+                <option value="225">Südwesten (SW)</option>
+                <option value="270">Westen (W)</option>
+                <option value="315">Nordwesten (NW)</option>
+              </select
+              ><span class="kbr-hint"
+                >wie im Wetterbericht: die Richtung, aus der der Wind weht</span
+              >
+            </div>
+          </div>
+          <p
+            id="kbr-windinfo"
+            class="kb-num"
+            style="
+              margin: 0;
+              font-size: 15px;
+              font-variant-numeric: tabular-nums;
+            "
+          ></p>
+        </details>
         <div class="kbr-stats">
           <div class="kbr-stat">
             <span id="kbr-v" class="kb-num kbr-big kbr-hi">–</span
@@ -418,8 +488,8 @@
           <summary>Reichweite je Tempo anzeigen</summary>
           <p style="margin: 12px 0 16px; font-size: 15px; color: #bdbdb8">
             Reichweite vom Startladestand bis 10 % Rest und Verbrauch, für deine
-            Akkugröße und dein Verbrauchsprofil. Das beste Tempo für die Strecke
-            in Gelb.
+            Akkugröße, dein Verbrauchsprofil und den Wind. Das beste Tempo für
+            die Strecke in Gelb.
           </p>
           <div id="kbr-range"></div>
         </details>
@@ -453,6 +523,9 @@
             "kbr-v2": "106",
             "kbr-c2": "120",
             "kbr-110": "0",
+            "kbr-dir": "0",
+            "kbr-ws": "0",
+            "kbr-wdir": "0",
           };
           function val(i) {
             var el = $(i);
@@ -489,7 +562,20 @@
           var V_MIN = 50,
             V_MAX = 140,
             TIE = 1 / 120; // 30 s: so knapp gilt als Gleichstand
-          // a und b aus zwei Messpunkten (v1, c1) und (v2, c2)
+          // Wind zerlegen: head > 0 ist Gegenwind, < 0 Rückenwind; cross ist der Seitenwind.
+          // W in km/h, Richtungen in Grad (0 = Norden), windFrom wie im Wetterbericht.
+          function windComponents(W, travelDeg, windFromDeg) {
+            if (!(W > 0)) return { head: 0, cross: 0 };
+            var d = ((windFromDeg - travelDeg) * Math.PI) / 180,
+              head = W * Math.cos(d),
+              cross = W * Math.sin(d);
+            // Rundungsrest von cos(90°) usw. entfernen
+            return {
+              head: Math.abs(head) < 1e-9 ? 0 : head,
+              cross: Math.abs(cross) < 1e-9 ? 0 : Math.abs(cross),
+            };
+          }
+          // a und b aus zwei Messpunkten (v1, c1) und (v2, c2), gemessen bei Windstille
           function fit(v1, c1, v2, c2) {
             if (!(v1 > 0 && v2 > 0 && c1 > 0 && c2 > 0 && v2 > v1 && c2 > c1))
               return { error: "order" };
@@ -498,7 +584,8 @@
             if (a <= 0) return { error: "negative-a" };
             return { a: a, b: b };
           }
-          // inp: D km, P W, ts h pro Stopp, E Wh, S0 % Startladestand, v1/c1/v2/c2 Profil
+          // inp: D km, P W, ts h pro Stopp, E Wh, S0 % Startladestand, v1/c1/v2/c2 Profil,
+          //      head km/h Gegenwindanteil (0 = Windstille)
           function solve(inp) {
             var f = fit(inp.v1, inp.c1, inp.v2, inp.c2);
             if (f.error) return f;
@@ -508,8 +595,11 @@
               E = inp.E,
               U = ((inp.S0 - 10) / 100) * E, // nutzbar bis 10 % Rest
               LEG = 0.7 * E; // ein Stopp lädt 10 → 80 %
+            var head = inp.head || 0;
+            // Luftwiderstand hängt an der Anströmung v + head; schiebt der Wind stärker, bleibt a
             function c(v) {
-              return a + b * v * v;
+              var va = v + head;
+              return a + (va > 0 ? b * va * va : 0);
             }
             function trip(v) {
               var need = Math.max(0, D * c(v) - U),
@@ -559,7 +649,7 @@
               b: b,
               D: D,
               S0: inp.S0,
-              range100: E / c(100),
+              range100: E / (a + b * 1e4), // Profilwert, ohne Wind
               best: best,
               rangeBest: U / cons,
               stops: stops,
@@ -586,6 +676,9 @@
               c1: num("kbr-c1"),
               v2: num("kbr-v2"),
               c2: num("kbr-c2"),
+              W: Math.min(80, Math.max(0, num("kbr-ws") || 0)),
+              dir: +$("kbr-dir").value || 0,
+              wdir: +$("kbr-wdir").value || 0,
             };
           }
           function stopsText(n) {
@@ -687,9 +780,34 @@
               })
               .join("");
           }
+          function renderWind(w) {
+            var h = Math.round(Math.abs(w.head)),
+              x = Math.round(w.cross),
+              main =
+                h === 0
+                  ? "kein Gegen- oder Rückenwind"
+                  : (w.head > 0 ? "Gegenwind " : "Rückenwind ") +
+                    h +
+                    "\u00a0km/h";
+            if (h === 0 && x === 0) {
+              $("kbr-windinfo").textContent = "Windstille: Es wird ohne Wind gerechnet.";
+              $("kbr-envsum").textContent = "Umgebung (optional)";
+              return;
+            }
+            $("kbr-windinfo").textContent =
+              "Auf deiner Fahrtrichtung: " +
+              main +
+              (x > 0
+                ? " · Seitenwind " + x + "\u00a0km/h (nicht berücksichtigt)"
+                : "");
+            $("kbr-envsum").textContent = "Umgebung · " + main;
+          }
           function calc() {
             var inp = readInputs();
             $("kbr-stopv").textContent = Math.round(inp.ts * 60) + " min";
+            var w = windComponents(inp.W, inp.dir, inp.wdir);
+            inp.head = w.head;
+            renderWind(w);
             var r = solve(inp);
             if (r.error) renderError(r.error);
             else render(r);
@@ -773,8 +891,11 @@
         <p class="muted">
           Modell: Verbrauch = a + b · v². Voreingestellt sind a = 52,2 Wh/km und
           b = 0,00604, kalibriert an 250 km in der Stadt und 120 km bei 106 km/h
-          mit 14,4 kWh. Annahmen: 10 % Reserve, Laden bis 80 % mit voller
-          Leistung. Steigungen, Wind, Kälte und Ladeverluste sind nicht
+          mit 14,4 kWh. Mit Wind gilt a + b · (v + w)², wobei w der
+          Gegenwindanteil ist (negativ bei Rückenwind); Seitenwind bleibt
+          unberücksichtigt, und schiebt der Rückenwind stärker als das Tempo,
+          zählt nur a. Annahmen: 10 % Reserve, Laden bis 80 % mit voller
+          Leistung. Steigungen, Kälte und Ladeverluste sind nicht
           berücksichtigt.
         </p>
         <p class="muted">
