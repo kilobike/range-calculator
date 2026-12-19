@@ -305,6 +305,23 @@
         opacity: 0.35;
         cursor: default;
       }
+      .calcplan {
+        display: grid;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 10px;
+        background: var(--soft);
+      }
+      .calcplan p {
+        margin: 0;
+        font-size: 14px;
+      }
+      .calcplan a {
+        color: var(--ink);
+        text-decoration-color: #ffd015;
+        text-decoration-thickness: 3px;
+        text-underline-offset: 3px;
+      }
     </style>
   </head>
   <body>
@@ -379,6 +396,7 @@
           <legend>Stops</legend>
           <div id="stops"></div>
           <button id="addStop" type="button">Add a stop</button>
+          <div id="calcPlan" class="calcplan" aria-live="polite"></div>
           <p class="note">
             Position is kilometres from the start. Waypoints in a GPX file are
             added as stops.
@@ -918,6 +936,7 @@
                   `<div class="stop"><label>Name<input id="sn${i}" data-i="${i}" data-k="name" value="${esc(s.name)}"></label><label>km<input id="sk${i}" data-i="${i}" data-k="km" type="number" min="0" step="1" inputmode="numeric" value="${esc(s.km)}"></label><label>Type<select id="st${i}" data-i="${i}" data-k="type"><option value="charge"${s.type === "charge" ? " selected" : ""}>Charging</option><option value="place"${s.type !== "charge" ? " selected" : ""}>Place</option></select></label><button type="button" data-del="${i}" aria-label="Remove stop ${i + 1}">×</button></div>`,
               )
               .join("") || '<p class="note">No stops yet.</p>';
+          renderCalc();
         }
         function syncForm() {
           for (const k of ["title", "sub", "start", "finish"])
@@ -944,6 +963,71 @@
           renderStops();
           renderTracks();
         }
+        // Ladeplan aus dem Reisetempo-Rechner (gleiche Website, im Browser gespeichert)
+        const PLAN_KEY = "kb-charge-plan";
+        const readPlan = () => {
+          try {
+            const p = JSON.parse(localStorage.getItem(PLAN_KEY) || "null");
+            return p && Array.isArray(p.stops) ? p : null;
+          } catch {
+            return null;
+          }
+        };
+        const stopsTxt = (n) =>
+          n === 0 ? "no charging stop" : n + (n === 1 ? " charging stop" : " charging stops");
+        function renderCalc() {
+          const p = readPlan(),
+            km = Math.round(tripKm()),
+            link = `<a href="index-calculator.html?strecke=${km}">${p ? "Recalculate" : "Plan charging stops"} for ${km} km in the calculator</a>`;
+          if (!p) {
+            $("calcPlan").innerHTML = `<p><b>Charging plan</b></p><p>${link}, then come back here to add its stops.</p>`;
+            return;
+          }
+          const n = p.stops.length,
+            fits = p.stops.filter((s) => s.km <= km).length,
+            off = Math.abs(p.D - km) > Math.max(2, km * 0.02),
+            has = S.stops.some((s) => s.src === "calc");
+          $("calcPlan").innerHTML =
+            `<p><b>From the calculator:</b> ${p.v} km/h${p.best ? " (best speed)" : ""}, ${stopsTxt(n)}, planned for ${p.D} km.</p>` +
+            (off
+              ? `<p>This trip is ${km} km, so the stops may not fit.${fits < n ? (n - fits === 1 ? " 1 of them lies" : " " + (n - fits) + " of them lie") + " beyond the end and would be left out." : ""}</p>`
+              : "") +
+            (n
+              ? `<div class="seg"><button type="button" id="calcAdd"${fits ? "" : " disabled"}>${has ? "Replace" : "Add"} ${stopsTxt(fits)}</button></div>`
+              : "") +
+            `<p>${link}</p>`;
+        }
+        $("calcPlan").addEventListener("click", (e) => {
+          if (!e.target.closest("#calcAdd")) return;
+          const p = readPlan();
+          if (!p) return renderCalc();
+          const km = tripKm();
+          commit();
+          // frühere Übernahmen ersetzen, eigene Stopps bleiben
+          S.stops = S.stops.filter((s) => s.src !== "calc");
+          const add = p.stops
+            .filter((s) => s.km <= km)
+            .map((s, i) => ({
+              name: "Ladestopp " + (i + 1) + " · " + s.min + " min",
+              km: s.km,
+              type: "charge",
+              src: "calc",
+            }));
+          S.stops.push(...add);
+          S.stops.sort((a, b) => a.km - b.km);
+          renderStops();
+          renderCalc();
+          draw();
+          save();
+          $("msg").textContent =
+            "Added " + stopsTxt(add.length) + " from the calculator (" + p.v + " km/h).";
+          $("calcAdd")?.focus();
+        });
+        // Plan im anderen Tab geändert oder per Zurück hierher gekommen: neu anzeigen
+        window.addEventListener("storage", (e) => {
+          if (e.key === PLAN_KEY || e.key === null) renderCalc();
+        });
+        window.addEventListener("pageshow", () => S && renderCalc());
         function renderTracks() {
           const n = S.tracks.length;
           $("tracks").innerHTML = n

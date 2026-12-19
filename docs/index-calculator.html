@@ -640,6 +640,9 @@
               margin: 12px 0 0;
             "
           ></div>
+          <p class="page" style="margin: 12px 0 0; font-size: 15px">
+            <a href="index-route.html">Diese Ladestopps auf der Route map zeigen</a>
+          </p>
         </details>
         <div id="kbr-bars"></div>
         <p style="margin: 16px 0 0; font-size: 14px; color: #bdbdb8">
@@ -917,6 +920,15 @@
             $("kbr-range").innerHTML = "";
             $("kbr-plan").innerHTML = "";
             $("kbr-plansum").textContent = "Ladeplan anzeigen";
+            sharePlan(null);
+          }
+          // Ladeplan für die Route map ablegen (gleiche Website, nur in diesem Browser)
+          var PLAN_KEY = "kb-charge-plan";
+          function sharePlan(p) {
+            try {
+              if (p) localStorage.setItem(PLAN_KEY, JSON.stringify(p));
+              else localStorage.removeItem(PLAN_KEY);
+            } catch (e) {}
           }
           // Gewähltes Tempo für den Ladeplan; null = immer das beste
           var selV = null,
@@ -932,6 +944,20 @@
                 return t.v === best.v;
               })[0];
             if (sel.v === best.v) selV = null;
+            sharePlan({
+              v: sel.v,
+              best: sel.v === best.v,
+              D: r.D,
+              T: sel.T,
+              stops: sel.stops.map(function (s) {
+                return {
+                  km: Math.round(s.km),
+                  min: Math.round(s.min),
+                  toPct: Math.round(s.toPct),
+                };
+              }),
+              at: Date.now(),
+            });
             $("kbr-ab").textContent =
               "a = " +
               de(r.a, 1) +
@@ -1188,6 +1214,15 @@
             } catch (e) {}
           }
           load();
+          // Strecke aus der Route map übernehmen: index-calculator.html?strecke=167
+          var qd = /[?&]strecke=(\d+(?:[.,]\d+)?)/.exec(location.search);
+          if (qd) {
+            setv(
+              "kbr-dist",
+              String(Math.min(2000, Math.max(10, Math.round(parseFloat(qd[1].replace(",", ".")))))),
+            );
+            save();
+          }
           if (
             ["kbr-v1", "kbr-c1", "kbr-v2", "kbr-c2"].some(function (i) {
               return $(i).value !== DEF[i];
