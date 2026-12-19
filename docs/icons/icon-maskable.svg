@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs><clipPath id="sky"><rect width="512" height="316"/></clipPath></defs>
+<rect width="512" height="512" rx="0" fill="#202020"/>
+<circle cx="256" cy="266" r="150" fill="#FFD015" clip-path="url(#sky)"/>
+<rect x="0" y="316" width="512" height="4" fill="#121212"/>
+<path fill="#FFD015" d="M120 360 A16 16 0 0 1 152 360 C152 382 140 402 136 420 C132 402 120 382 120 360 Z"/><path fill="#FFD015" d="M180 360 A16 16 0 0 1 212 360 C212 382 200 402 196 420 C192 402 180 382 180 360 Z"/><path fill="#FFD015" d="M240 360 A16 16 0 0 1 272 360 C272 382 260 402 256 420 C252 402 240 382 240 360 Z"/><path fill="#4F4F4C" d="M300 360 A16 16 0 0 1 332 360 C332 382 320 402 316 420 C312 402 300 382 300 360 Z"/><path fill="#4F4F4C" d="M360 360 A16 16 0 0 1 392 360 C392 382 380 402 376 420 C372 402 360 382 360 360 Z"/>
+</svg>
