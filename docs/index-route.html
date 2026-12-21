@@ -422,8 +422,9 @@
           <label class="chk"><input type="checkbox" id="grid" />Dot grid</label>
           <p class="note">
             Background map: roads, rivers, lakes, towns and borders from Natural
-            Earth (public domain), covering Germany and its border areas. Main
-            roads only, so it suits day tours better than city rides.
+            Earth (public domain), covering Germany, Czechia, Austria,
+            Switzerland and Italy with their border areas. Main roads only, so
+            it suits day tours better than city rides.
           </p>
         </fieldset>
         <fieldset>
@@ -474,6 +475,7 @@
             bike: "#F7F7F5",
             urban: "#2B2B2A",
             water: "#173640",
+            coast: "#2C5F6E",
             road: "#3A3A38",
             border: "#5A5A57",
             place: "#8F8F8A",
@@ -487,6 +489,7 @@
             bike: "#202020",
             urban: "#F2F2EF",
             water: "#CFEAF2",
+            coast: "#8CC6D8",
             road: "#DCDCD8",
             border: "#BDBDB8",
             place: "#6B6B67",
@@ -583,11 +586,12 @@
               [bx, by] = pts[b],
               dx = bx - ax,
               dy = by - ay,
-              L = Math.hypot(dx, dy) || 1;
+              L = Math.hypot(dx, dy);
             for (let i = a + 1; i < b; i++) {
-              const d =
-                Math.abs(dy * pts[i][0] - dx * pts[i][1] + bx * ay - by * ax) /
-                L;
+              // Abstand zur Linie a–b; bei geschlossenen Linien (Insel, Rundtour) zum Punkt a
+              const d = L
+                ? Math.abs(dy * pts[i][0] - dx * pts[i][1] + bx * ay - by * ax) / L
+                : Math.hypot(pts[i][0] - ax, pts[i][1] - ay);
               if (d > md) {
                 md = d;
                 mi = i;
@@ -668,6 +672,12 @@
             sh += `<path d="${pth(BM.urban, 1)}" fill="${t.urban}"/>`;
             sh += `<path d="${pth(BM.lakes, 1)}" fill="${t.water}"/>`;
             sh += `<path d="${pth(BM.rivers)}" fill="none" stroke="${t.water}" stroke-width="${(2.5 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            // Küste kräftiger als Straßen, unter Fähren und Straßen
+            if (BM.coast)
+              sh += `<path d="${pth(BM.coast)}" fill="none" stroke="${t.coast}" stroke-width="${(2.2 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            // Fähren als feine Punktlinie, dünner als Straßen und Grenzen
+            if (BM.ferries)
+              sh += `<path d="${pth(BM.ferries)}" fill="none" stroke="${t.border}" stroke-width="${(1.1 * u).toFixed(1)}" stroke-dasharray="0 ${(4 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
             sh += `<path d="${pth(BM.roads)}" fill="none" stroke="${t.road}" stroke-width="${(1.6 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
             sh += `<path d="${pth(BM.borders)}" fill="none" stroke="${t.border}" stroke-width="${(1.5 * u).toFixed(1)}" stroke-dasharray="${8 * u} ${6 * u}"/>`;
             const ends = [P(mp[0]), P(mp.at(-1))],
@@ -1417,7 +1427,7 @@
         window.kbLoadGPX = loadGPX;
         document.fonts?.ready.then(() => S && draw());
         $("msg").textContent = "Loading map data…";
-        fetch("basemap-de.json")
+        fetch("basemap.json")
           .then((r) => r.json())
           .then((d) => {
             const bb = (p) => {
@@ -1436,8 +1446,8 @@
                 return { p: p, b: bb(p) };
               });
             BM = { places: d.places };
-            for (const k of ["urban", "lakes", "rivers", "roads", "borders"])
-              BM[k] = conv(d[k]);
+            for (const k of ["urban", "lakes", "rivers", "roads", "borders", "ferries", "coast"])
+              if (d[k]) BM[k] = conv(d[k]);
             BM.places = d.places;
             $("msg").textContent = "";
             S && draw();
