@@ -37,7 +37,7 @@ import urllib.parse
 import urllib.request
 
 # Germany, Czechia, Austria, Switzerland and Italy, with their border areas
-BOX = (5.0, 36.5, 19.0, 55.4)  # west, south, east, north (degrees)
+BOX = (0.0, 36.5, 23.0, 56.0)  # west, south, east, north (degrees)
 ROUND = 3
 SIMPLIFY = 0.0025
 
