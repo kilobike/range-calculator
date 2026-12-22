@@ -284,9 +284,25 @@
         display: grid;
         gap: 6px;
       }
+      .tour {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 8px;
+        align-items: center;
+        margin-top: 8px;
+      }
+      .tour:first-child {
+        margin-top: 0;
+      }
+      .tour input {
+        font-weight: 700;
+      }
+      .tour button {
+        padding: 0 10px;
+      }
       .trk {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 44px 44px 44px;
+        grid-template-columns: minmax(0, 1fr) 44px 44px 44px 44px;
         gap: 6px;
         align-items: center;
       }
@@ -377,7 +393,10 @@
         <fieldset>
           <legend>Tracks</legend>
           <ol id="tracks" class="tracks"></ol>
-          <button id="addTrack" type="button">Add GPX files to this trip</button>
+          <div class="seg">
+            <button id="addTrack" type="button">Add GPX files</button
+            ><button id="addTour" type="button">Add as new tour</button>
+          </div>
           <input
             type="file"
             id="file2"
@@ -389,7 +408,8 @@
             The files are joined in this order into one trip. If every file has
             timestamps, they are sorted by time when loaded. The distance is the
             sum of all tracks; a gap between two files is drawn dashed and not
-            counted.
+            counted. Group files into tours with ✂ (starts a new tour at that
+            file) and name each tour; “Join ↑” merges a tour into the one above.
           </p>
         </fieldset>
         <fieldset>
@@ -412,6 +432,10 @@
           <div class="seg" id="theme" role="group" aria-label="Look">
             <button type="button" data-v="dark">Asphalt</button
             ><button type="button" data-v="light">White</button>
+          </div>
+          <div class="seg" id="dist" role="group" aria-label="Distance on the map">
+            <button type="button" data-v="total">Total distance</button
+            ><button type="button" data-v="tours">Legend per tour</button>
           </div>
           <label class="chk"
             ><input type="checkbox" id="ticks" />Kilometre ticks</label
@@ -546,6 +570,8 @@
           sampleRoute: true,
           tracks: [],
           breaks: [],
+          tours: [],
+          dist: "total",
         });
         let S,
           hist = [];
@@ -620,10 +646,18 @@
           let sh = "",
             tx = [];
           sh += `<rect width="${W}" height="${H}" fill="${t.bg}"/>`;
+          // Legende je Tour: höchstens 6 Zeilen, darunter die Gesamtzeile
+          const tours = own && S.dist === "tours" && S.tours?.length > 1 ? S.tours : null,
+            rowH = 34 * u,
+            legRows = tours ? Math.min(tours.length, 6) : 0,
+            legH = tours ? (legRows + 1) * rowH + 10 * u : 0,
+            lw = 150 * u,
+            colW = Math.min(560 * u, W - 2 * m - lw - 40 * u);
           const top = m + 130 * u,
-            bot = H - m - (S.ticks ? 150 : 110) * u,
-            left = m,
-            right = W - m;
+            right = W - m,
+            botFull = H - m - (S.ticks ? 150 : 110) * u;
+          let left = m,
+            bot = tours ? H - m - (S.ticks ? 60 : 16) * u - legH - 34 * u : botFull;
           const mp = pts.map(merc);
           let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
           for (const [x, y] of mp) {
@@ -633,9 +667,15 @@
             y1 = Math.max(y1, y);
           }
           const pad = 40 * u,
-            aw = right - left - 2 * pad,
+            fitK = (l, b) => Math.min((right - l - 2 * pad) / (x1 - x0 || 1e-6), (b - top - 2 * pad) / (y1 - y0 || 1e-6));
+          // Mit Legende: Route über der Legende oder daneben in voller Höhe, je nachdem was größer wird
+          if (tours && fitK(m + colW, botFull) > fitK(left, bot)) [left, bot] = [m + colW, botFull];
+          const aw = right - left - 2 * pad,
             ah = bot - top - 2 * pad,
             k = Math.min(aw / (x1 - x0 || 1e-6), ah / (y1 - y0 || 1e-6));
+          // Ortsnamen dürfen den ganzen Kartenbereich nutzen, nur nicht die Legende
+          const labL = m,
+            labB = tours ? botFull : bot;
           const ox = left + pad + (aw - (x1 - x0) * k) / 2,
             oy = top + pad + (ah - (y1 - y0) * k) / 2;
           const P = ([x, y]) => [ox + (x - x0) * k, oy + (y1 - y) * k];
@@ -686,7 +726,8 @@
               );
             BM.places.forEach((pl) => {
               const [x, y] = P(merc([pl[0], pl[1]]));
-              if (x < left || x > right || y < top || y > bot) return;
+              if (x < labL || x > right || y < top || y > labB) return;
+              if (tours && x < m + colW + 20 * u && y > H - m - legH - 80 * u) return;
               if (
                 names.some((n) => n && n.includes(pl[2].toLowerCase())) ||
                 ends.some(([ex, ey]) => Math.hypot(ex - x, ey - y) < 70 * u)
@@ -731,18 +772,19 @@
               gap += `M${xy(P(mp[b - 1]))}L${xy(P(mp[b]))}`;
           if (gap)
             sh += `<path d="${gap}" fill="none" stroke="${t.muted}" stroke-width="${(2.5 * u).toFixed(1)}" stroke-dasharray="${(2 * u).toFixed(1)} ${(9 * u).toFixed(1)}" stroke-linecap="round"/>`;
+          // Ein Teilstück je Datei; mit Tour-Legende wechseln sich die Touren im Ton ab
           const cuts = [0, ...br, mp.length],
-            line = cuts
-              .slice(0, -1)
-              .map(
-                (a, i) =>
-                  "M" +
-                  simplify(mp.slice(a, cuts[i + 1]).map(P), 1.2 * u)
-                    .map(xy)
-                    .join("L"),
-              )
-              .join("");
-          sh += `<path d="${line}" fill="none" stroke="${t.ink}" stroke-width="${(5 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            tourOfSeg = (i) => (tours ? tours.filter((tr) => tr.from <= i).length - 1 : 0),
+            tone = (k) => (k % 2 ? t.muted : t.ink),
+            lines = ["", ""];
+          cuts.slice(0, -1).forEach((a, i) => {
+            lines[tourOfSeg(i) % 2] +=
+              "M" + simplify(mp.slice(a, cuts[i + 1]).map(P), 1.2 * u).map(xy).join("L");
+          });
+          lines.forEach((d, k) => {
+            if (d)
+              sh += `<path d="${d}" fill="none" stroke="${tone(k)}" stroke-width="${(5 * u).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+          });
           const at = (km) => {
             km = Math.max(0, Math.min(tot, km));
             let i = c.findIndex((v) => v >= km);
@@ -768,6 +810,19 @@
               halo: t.bg,
             });
           };
+          // Tour-Abschnitte in km und eine Nummer in der Mitte jeder Tour
+          const tourKm = tours
+            ? tours.map((tr, k) => {
+                const a = c[S.tourCuts[k]],
+                  b = k + 1 < tours.length ? c[S.tourCuts[k + 1]] : tot;
+                return [a, b];
+              })
+            : [];
+          tourKm.forEach(([a, b], k) => {
+            const [x, y] = at((a + b) / 2);
+            sh += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(13 * u).toFixed(1)}" fill="${tone(k)}" stroke="${t.bg}" stroke-width="${(3 * u).toFixed(1)}"/>`;
+            tx.push({ x, y: y + 5.5 * u, s: String(k + 1), size: 16 * u, w: 700, f: "DM Sans", fill: t.bg, a: "middle" });
+          });
           const st = P(mp[0]),
             fi = P(mp.at(-1));
           for (const s of S.stops) {
@@ -829,8 +884,36 @@
           });
           // stats
           const nC = S.stops.filter((s) => s.type === "charge").length,
-            kmTxt = Math.round(tot) + " km";
+            kmTxt = Math.round(tot) + " km",
+            stopTxt = nC ? nC + (nC === 1 ? " Ladestopp" : " Ladestopps") : "ohne Ladestopp";
           const sy = H - m - (S.ticks ? 58 : 6) * u;
+          if (tours) {
+            const fs = 22 * u,
+              maxCh = Math.max(8, Math.floor((colW - 36 * u - 100 * u) / (fs * 0.55))),
+              cut = (s) => (s.length > maxCh ? s.slice(0, maxCh - 1) + "…" : s),
+              more = tours.length > 6,
+              shown = more ? 5 : tours.length,
+              row = (r) => sy - (legRows - r) * rowH - 10 * u,
+              kmT = (v) => Math.round(v) + " km";
+            for (let k = 0; k < shown; k++) {
+              const y = row(k),
+                [a, b] = tourKm[k];
+              sh += `<circle cx="${(m + 13 * u).toFixed(1)}" cy="${(y - 7 * u).toFixed(1)}" r="${(13 * u).toFixed(1)}" fill="${tone(k)}"/>`;
+              tx.push({ x: m + 13 * u, y: y - 1.5 * u, s: String(k + 1), size: 16 * u, w: 700, f: "DM Sans", fill: t.bg, a: "middle" });
+              tx.push({ x: m + 38 * u, y, s: cut(tours[k].name || "Etappe " + (k + 1)), size: fs, w: 500, f: "DM Sans", fill: t.ink, a: "start", halo: t.bg });
+              tx.push({ x: m + colW, y, s: kmT(b - a), size: fs, w: 600, f: "DM Sans", fill: t.ink, a: "end", num: 1, halo: t.bg });
+            }
+            if (more) {
+              const y = row(5),
+                rest = tot - tourKm[5][0];
+              tx.push({ x: m + 38 * u, y, s: "+ " + (tours.length - 5) + " weitere Etappen", size: fs, w: 500, f: "DM Sans", fill: t.muted, a: "start", halo: t.bg });
+              tx.push({ x: m + colW, y, s: kmT(rest), size: fs, w: 600, f: "DM Sans", fill: t.muted, a: "end", num: 1, halo: t.bg });
+            }
+            sh += `<path d="M${m.toFixed(1)} ${(sy - 26 * u).toFixed(1)}H${(m + colW).toFixed(1)}" stroke="${t.line}" stroke-width="${(1.5 * u).toFixed(1)}"/>`;
+            tx.push({ x: m, y: sy, s: "Gesamt", size: 24 * u, w: 700, f: "DM Sans", fill: t.ink, a: "start", halo: t.bg });
+            tx.push({ x: m + 100 * u, y: sy, s: stopTxt, size: 20 * u, w: 500, f: "DM Sans", fill: t.muted, a: "start", halo: t.bg });
+            tx.push({ x: m + colW, y: sy, s: kmTxt, size: 26 * u, w: 600, f: "DM Sans", fill: t.ink, a: "end", num: 1, halo: t.bg });
+          } else {
           tx.push({
             x: m,
             y: sy,
@@ -843,12 +926,11 @@
             num: 1,
             halo: t.bg,
           });
+          // Breite der großen km-Zahl schätzen: Ziffern etwa 0,6 em, " km" etwa 1,7 em
           tx.push({
-            x: m + (kmTxt.length * 34 + 24) * u,
+            x: m + ((kmTxt.length - 3) * 39 + 110 + 28) * u,
             y: sy,
-            s: nC
-              ? nC + (nC === 1 ? " Ladestopp" : " Ladestopps")
-              : "ohne Ladestopp",
+            s: stopTxt,
             size: 26 * u,
             w: 500,
             f: "DM Sans",
@@ -856,8 +938,8 @@
             a: "start",
             halo: t.bg,
           });
+          }
           // ticks
-          const lw = 150 * u;
           if (S.ticks) {
             const n = 30,
               x0t = m,
@@ -954,9 +1036,11 @@
           $("ticks").checked = S.ticks;
           $("grid").checked = S.grid;
           $("base").checked = S.base !== false;
-          for (const g of ["fmt", "theme"])
+          for (const g of ["fmt", "theme", "dist"])
             for (const b of $(g).children)
               b.setAttribute("aria-pressed", b.dataset.v === S[g]);
+          // Legende je Tour erst ab zwei Touren
+          $("dist").children[1].disabled = !(S.tours?.length > 1);
           $("srcNote").textContent = S.sampleRoute
             ? "Showing a sample route, roughly Berlin to Dresden."
             : S.tracks.length > 1
@@ -1040,14 +1124,26 @@
         window.addEventListener("pageshow", () => S && renderCalc());
         function renderTracks() {
           const n = S.tracks.length;
-          $("tracks").innerHTML = n
-            ? S.tracks
-                .map(
-                  (t, i) =>
-                    `<li class="trk"><span><b>${i + 1}. ${esc(t.name)}</b><span class="note">${Math.round(cum(t.pts).at(-1))} km${t.t0 != null ? " · " + esc(new Date(t.t0).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })) : ""}</span></span><button type="button" data-mv="${i}" data-d="-1" aria-label="Move ${esc(t.name)} up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" data-mv="${i}" data-d="1" aria-label="Move ${esc(t.name)} down"${i === n - 1 ? " disabled" : ""}>↓</button><button type="button" data-rm="${i}" aria-label="Remove ${esc(t.name)}">×</button></li>`,
-                )
-                .join("")
-            : '<li class="note">Sample route. Load GPX files to make your own trip.</li>';
+          if (!n) {
+            $("tracks").innerHTML =
+              '<li class="note">Sample route. Load GPX files to make your own trip.</li>';
+            return;
+          }
+          const multi = S.tours.length > 1,
+            trackKm = (i) => cum(S.tracks[i].pts).at(-1),
+            row = (t, i, canSplit) =>
+              `<li class="trk"><span><b>${i + 1}. ${esc(t.name)}</b><span class="note">${Math.round(trackKm(i))} km${t.t0 != null ? " · " + esc(new Date(t.t0).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })) : ""}</span></span>${canSplit ? `<button type="button" data-split="${i}" title="Start a new tour here" aria-label="Start a new tour with ${esc(t.name)}">✂</button>` : "<span></span>"}<button type="button" data-mv="${i}" data-d="-1" aria-label="Move ${esc(t.name)} up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" data-mv="${i}" data-d="1" aria-label="Move ${esc(t.name)} down"${i === n - 1 ? " disabled" : ""}>↓</button><button type="button" data-rm="${i}" aria-label="Remove ${esc(t.name)}">×</button></li>`;
+          let html = "";
+          S.tours.forEach((tour, k) => {
+            const a = tour.from,
+              b = tourEnd(k);
+            let km = 0;
+            for (let i = a; i < b; i++) km += trackKm(i);
+            if (multi)
+              html += `<li class="tour"><input data-tour="${k}" value="${esc(tour.name)}" placeholder="Etappe ${k + 1}" aria-label="Name of tour ${k + 1}"><span class="note">${Math.round(km)} km</span>${k ? `<button type="button" data-join="${k}" aria-label="Join ${esc(tour.name || "tour " + (k + 1))} with the tour above">Join ↑</button>` : "<span></span>"}</li>`;
+            for (let i = a; i < b; i++) html += row(S.tracks[i], i, i > a);
+          });
+          $("tracks").innerHTML = html;
         }
         function start(d) {
           restore(d && (d.pts || d.tracks?.length) ? d : {});
@@ -1068,7 +1164,7 @@
         $("base").addEventListener("change", (e) =>
           set("base", e.target.checked),
         );
-        for (const g of ["fmt", "theme"])
+        for (const g of ["fmt", "theme", "dist"])
           $(g).addEventListener("click", (e) => {
             const v = e.target.closest("button")?.dataset.v;
             if (!v) return;
@@ -1168,16 +1264,41 @@
           }
           return bi;
         };
+        // Touren: Folgen aufeinanderfolgender Tracks. S.tours[k].from = Index des ersten Tracks.
+        // Ohne eigenen Namen (auto) heißen sie nach ihrer Position "Etappe 1, 2, …".
+        const rid = () => Math.random().toString(36).slice(2, 9);
+        const newTour = (from) => ({ id: rid(), name: "", auto: true, from });
+        const tourEnd = (k) => S.tours[k + 1]?.from ?? S.tracks.length;
+        const tourOf = (i) => S.tours.filter((t) => t.from <= i).length - 1;
+        function normTours() {
+          const n = S.tracks.length;
+          if (!n) return (S.tours = []);
+          let T = (S.tours || [])
+            .filter((t) => t.from >= 0 && t.from < n)
+            .sort((a, b) => a.from - b.from);
+          // gleicher Beginn: die frühere Tour ist leer geworden, die spätere bleibt
+          T = T.filter((t, i) => i === T.length - 1 || t.from !== T[i + 1].from);
+          if (!T.length) T = [newTour(0)];
+          T[0].from = 0;
+          T.forEach((t, k) => {
+            if (t.auto) t.name = "";
+          });
+          S.tours = T;
+        }
         // Aus S.tracks die Gesamtstrecke bauen; Wegpunkt-Stopps folgen ihrer Datei
         function rebuild() {
+          normTours();
           const pts = [],
             br = [],
-            range = {};
+            range = {},
+            start = [];
           for (const t of S.tracks) {
             if (pts.length) br.push(pts.length);
+            start.push(pts.length);
             range[t.id] = [pts.length, pts.length + t.pts.length];
             pts.push(...t.pts);
           }
+          S.tourCuts = S.tours.map((t) => start[t.from]);
           if (!pts.length) {
             Object.assign(S, { pts: sample(), breaks: [], sampleRoute: true, file: null });
             S.stops = S.stops.filter((s) => !s.trk);
@@ -1191,8 +1312,10 @@
             if (s.ll && range[s.trk])
               s.km = Math.round(c[nearest(pts, s.ll, ...range[s.trk])]);
         }
-        // files: FileList oder Objekte mit name und text(). append: zur Reise hinzufügen statt ersetzen
-        async function loadFiles(files, append) {
+        // files: FileList oder Objekte mit name und text().
+        // mode: "new" neue Reise, "append" an die letzte Tour, "tour" als neue Tour (true/false wie append/new)
+        async function loadFiles(files, mode) {
+          mode = mode === true ? "append" : mode || "new";
           files = [...files].filter(Boolean);
           if (!files.length) return;
           const res = await Promise.all(
@@ -1213,13 +1336,26 @@
             return;
           }
           commit();
-          const keep = append && !S.sampleRoute ? S.tracks : [];
+          const keep = mode !== "new" && !S.sampleRoute ? S.tracks : [];
           if (!keep.length) S.stops = [];
           ok.sort((a, b) =>
             a.track.name.localeCompare(b.track.name, undefined, { numeric: true }),
           );
-          const tracks = keep.concat(ok.map((r) => r.track));
-          if (tracks.every((t) => t.t0 != null)) tracks.sort((a, b) => a.t0 - b.t0);
+          const byTime = (l) =>
+            l.every((t) => t.t0 != null) ? l.sort((a, b) => a.t0 - b.t0) : l,
+            added = byTime(ok.map((r) => r.track));
+          let tracks;
+          if (!keep.length) {
+            tracks = added;
+            S.tours = [newTour(0)];
+          } else if (mode === "tour") {
+            S.tours.push(newTour(keep.length));
+            tracks = keep.concat(added);
+          } else if (S.tours.length > 1) {
+            tracks = keep.concat(added); // an die letzte Tour, Touren bleiben wie sie sind
+          } else {
+            tracks = byTime(keep.concat(added));
+          }
           S.tracks = tracks;
           S.sampleRoute = false;
           S.file = tracks[0].name;
@@ -1266,9 +1402,17 @@
           loadFiles(e.target.files, false);
           e.target.value = "";
         });
-        $("addTrack").addEventListener("click", () => $("file2").click());
+        let addMode = "append";
+        $("addTrack").addEventListener("click", () => {
+          addMode = "append";
+          $("file2").click();
+        });
+        $("addTour").addEventListener("click", () => {
+          addMode = "tour";
+          $("file2").click();
+        });
         $("file2").addEventListener("change", (e) => {
-          loadFiles(e.target.files, true);
+          loadFiles(e.target.files, addMode);
           e.target.value = "";
         });
         $("tracks").addEventListener("click", (e) => {
@@ -1276,12 +1420,30 @@
           if (!b || b.disabled) return;
           commit();
           let focus = "#addTrack";
-          if (b.dataset.rm != null) S.tracks.splice(+b.dataset.rm, 1);
-          else {
-            const i = +b.dataset.mv,
-              j = i + +b.dataset.d;
-            [S.tracks[i], S.tracks[j]] = [S.tracks[j], S.tracks[i]];
-            focus = `[data-mv="${j}"][data-d="${b.dataset.d}"]`;
+          const d = b.dataset;
+          if (d.rm != null) {
+            const i = +d.rm;
+            S.tracks.splice(i, 1);
+            for (const t of S.tours) if (t.from > i) t.from--;
+          } else if (d.split != null) {
+            S.tours.push(newTour(+d.split));
+            focus = `[data-tour="${S.tours.filter((t) => t.from <= +d.split).length - 1}"]`;
+          } else if (d.join != null) {
+            S.tours.splice(+d.join, 1);
+          } else {
+            // ↑/↓ innerhalb der Tour tauschen; am Rand einer Tour in die Nachbartour wechseln
+            const i = +d.mv,
+              up = +d.d < 0,
+              k = tourOf(i);
+            let j = up ? i - 1 : i + 1;
+            if (up && k > 0 && i === S.tours[k].from) {
+              S.tours[k].from++;
+              j = i;
+            } else if (!up && k < S.tours.length - 1 && i === tourEnd(k) - 1) {
+              S.tours[k + 1].from--;
+              j = i;
+            } else [S.tracks[i], S.tracks[j]] = [S.tracks[j], S.tracks[i]];
+            focus = `[data-mv="${j}"][data-d="${d.d}"]`;
           }
           rebuild();
           syncForm();
@@ -1290,6 +1452,18 @@
           // Liste neu gezeichnet: Fokus beim verschobenen Track halten
           const f = document.querySelector(focus);
           (f && !f.disabled ? f : $("addTrack")).focus();
+        });
+        // Tour umbenennen: Liste nicht neu zeichnen, damit der Fokus im Feld bleibt
+        $("tracks").addEventListener("focusin", (e) => {
+          if (e.target.dataset.tour != null) commit();
+        });
+        $("tracks").addEventListener("input", (e) => {
+          const k = e.target.dataset.tour;
+          if (k == null) return;
+          S.tours[k].name = e.target.value;
+          S.tours[k].auto = !e.target.value.trim();
+          draw();
+          save();
         });
         const dz = $("drop");
         dz.addEventListener("dragover", (e) => {
@@ -1338,7 +1512,7 @@
           for (const t of sc.tx) {
             if (!t.s) continue;
             x.font = `${t.w} ${t.size}px ${t.f === "Kufam" ? "Kufam" : '"DM Sans"'}, sans-serif`;
-            x.textAlign = t.a === "end" ? "right" : "left";
+            x.textAlign = t.a === "end" ? "right" : t.a === "middle" ? "center" : "left";
             if (t.halo) {
               x.lineJoin = "round";
               x.lineWidth = t.size * 0.3;
